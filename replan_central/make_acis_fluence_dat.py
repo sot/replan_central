@@ -159,10 +159,14 @@ def build_current_dat_text(flux_line, fluence_line):
         [
             "TABLE 2: ACIS FLUX AND FLUENCE BASED ON ACE DATA",
             "Latest valid ACIS flux and fluence data...",
-            "# UT Date   Time  Julian  of the  --- Electron keV ---"
-            "   -------------------- Protons keV ------------------  Anis.",
-            "# YR MO DA  HHMM    Day    Secs        38-53   175-315"
-            "      56-78    112-187   337-594   761-1220 1073-1802  Index",
+            (
+                "# UT Date   Time  Julian  of the  --- Electron keV ---"
+                "   -------------------- Protons keV ------------------  Anis."
+            ),
+            (
+                "# YR MO DA  HHMM    Day    Secs        38-53   175-315"
+                "      56-78    112-187   337-594   761-1220 1073-1802  Index"
+            ),
             "#-------------------------------------------------------------------------------",
             flux_line,
             "ACIS Fluence data...Start DOY,SOD",
