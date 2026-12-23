@@ -255,3 +255,21 @@ def test_format_next_comm_none():
         "track_station": "",
         "track_activity": "",
     }
+
+
+@pytest.mark.parametrize(
+    ("file_text", "expected"),
+    [
+        ("", []),  # Zero-byte file
+        ("--- #YAML:1.0\n[]\n", []),  # Empty schedule as written by dsn_summary
+        (
+            "- station:\n    label: Station\n    value: DSS-24\n",
+            [{"station": {"label": "Station", "value": "DSS-24"}}],
+        ),
+    ],
+)
+def test_get_comms(tmp_path: Path, file_text: str, expected: list) -> None:
+    """get_comms always returns a list, so drawing never loops over None."""
+    dsn_comms_path = tmp_path / "dsn_summary.yaml"
+    dsn_comms_path.write_text(file_text)
+    assert make_timeline.get_comms(dsn_comms_path) == expected

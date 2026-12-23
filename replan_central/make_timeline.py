@@ -396,15 +396,12 @@ def get_radzones(now=None):
     return [(x.start, x.stop) for x in radzones]
 
 
-def get_comms(
-    data_dir: str | Path | None = None,
-    test: bool = False,
-) -> list:
+def get_comms(dsn_comms_path: str | Path) -> list[dict]:
+    """Get the list of comm passes from the DSN summary YAML file.
+
+    Always returns a list: an empty (zero-byte) file gives ``[]`` rather than None.
     """
-    Get the list of comm passes from the DSN summary file.
-    """
-    dat = yaml.safe_load(open(dsn_comms_file(data_dir, test), "r"))
-    return dat
+    return yaml.safe_load(Path(dsn_comms_path).read_text()) or []
 
 
 def zero_fluence_at_radzone(times, fluence, radzones):
@@ -636,7 +633,7 @@ def main(args_sys=None):
         if args.dsn_comms_file
         else dsn_comms_file(args.data_dir, test=args.test)
     )
-    comms = yaml.safe_load(open(dsn_comms_path, "r"))
+    comms = get_comms(dsn_comms_path)
 
     # Get the ACIS ops fluence estimate and current 2hr avg flux
     acis_fluence_path = (
