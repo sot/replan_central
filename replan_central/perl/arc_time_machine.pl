@@ -17,6 +17,7 @@ use Carp;
 use Ska::Run qw( run );
 use Ska::Convert qw( time2date );
 use File::chdir;
+use File::Copy qw( copy );
 use Getopt::Long;
 use FindBin;
 
@@ -49,13 +50,12 @@ foreach my $query_id (@{$opt{query_name}}) {
     my $recent_file = $query_files[-1];
 
     # copy file to time machine directory
+    my $dest_file = "${time_machine_dir}/${query_id}.rdb";
     if ($cmd_opt{verbose}){
-	print "Syncing ${time_machine_dir}/${query_id}.rdb \n";
+	print "Copying $recent_file to $dest_file\n";
     }
-    my $status = run("rsync -aruvz $recent_file ${time_machine_dir}/${query_id}.rdb");
-    if ($status){
-	croak("failed to copy over $recent_file \n");
-    }
+    copy($recent_file, $dest_file)
+	or croak("failed to copy $recent_file to $dest_file: $!\n");
 }
 
 
