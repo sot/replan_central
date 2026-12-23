@@ -87,6 +87,9 @@ OUTPUT_ENCODING = "latin-1"
 COMM_FILE_GLOB = "????:???:??:??:??*.rdb"
 COMM_FILE_DATE_PATTERN = re.compile(r"^(\d{4}:\d{3}:\d{2}:\d{2}:\d{2})")
 
+# A TStart (GMT) value: YYYY:DOY:HH:MM[:SS[.sss]]
+DOY_DATE_PATTERN = re.compile(r"^\d{4}:\d{3}:\d{2}:\d{2}(:\d{2}(\.\d*)?)?$")
+
 # The comm files are Latin-1: the LGA field is typically a lone non-breaking space.
 COMM_FILE_ENCODING = "latin-1"
 
@@ -99,6 +102,34 @@ DsnRecord = dict[str, dict[str, str]]
 
 class StaleCommFileError(ValueError):
     """The most recent comm events file is older than the allowed maximum age."""
+
+
+class CommRow(NamedTuple):
+    """One comm pass line of an iFOT comm events file.
+
+    ``line_number`` counts every line of the file from 1, so ``sed -n <n>p <file>``
+    shows the line. ``problem`` says why the line can't be used, if it can't be
+    (e.g. it has more fields than the header has columns).
+    """
+
+    line_number: int
+    text: str
+    values: dict[str, str]
+    problem: str | None = None
+
+
+class SkippedRow(NamedTuple):
+    """A comm pass row left out of the summary, and why."""
+
+    comm_row: CommRow
+    reason: str
+
+
+class DsnSummaryResult(NamedTuple):
+    """What a DSN summary run wrote and which comm pass rows it skipped."""
+
+    written_paths: list[Path]
+    skipped_rows: list[SkippedRow]
 
 
 class OutputField(NamedTuple):
@@ -215,34 +246,59 @@ def check_comm_file_age(
         )
 
 
-def read_comm_rows(comm_file: Path) -> list[dict[str, str]]:
-    """Read an iFOT comm events RDB file into a list of rows.
+def read_comm_rows(
+    comm_file: Path, required_columns: tuple[str, ...] = ()
+) -> list[CommRow]:
+    """Read the comm pass rows of an iFOT comm events RDB file.
 
     Each row maps column name to value, with leading and trailing ASCII whitespace
-    removed. All values are kept as strings. Lines starting with ``#`` are comments.
+    removed; all values are kept as strings. Lines starting with ``#`` and blank lines
+    are skipped. A row with more fields than the header has columns is returned with
+    its ``problem`` set rather than stopping the read.
+
+    Lines are split on newlines only (``\\r`` is removed), as the Perl code did:
+    ``str.splitlines`` would also split on Latin-1 control characters such as
+    ``\\x85`` inside a value.
+
+    Raises
+    ------
+    ValueError
+        If the file has no header and type lines, or lacks any of
+        ``required_columns``.
     """
     text = Path(comm_file).read_bytes().decode(COMM_FILE_ENCODING)
-    lines = [
-        line
-        for line in text.splitlines()
+    content_lines = [
+        (line_number, line.rstrip("\r"))
+        for line_number, line in enumerate(text.split("\n"), start=1)
         if line.strip(ASCII_WHITESPACE) and not line.startswith("#")
     ]
-    if len(lines) < 2:
+    if len(content_lines) < 2:
         raise ValueError(f"comm file {comm_file} has no RDB header and type lines")
 
-    # Line 0 has the column names, line 1 the RDB column types.
-    column_names = [name.strip(ASCII_WHITESPACE) for name in lines[0].split("\t")]
-    rows = []
-    for line in lines[2:]:
-        values = [value.strip(ASCII_WHITESPACE) for value in line.split("\t")]
-        if len(values) > len(column_names):
-            raise ValueError(
-                f"comm file {comm_file} has a row with too many fields: {line!r}"
-            )
-        values += [""] * (len(column_names) - len(values))
-        rows.append(dict(zip(column_names, values, strict=True)))
+    # The first line has the column names, the second the RDB column types.
+    column_names = [
+        name.strip(ASCII_WHITESPACE) for name in content_lines[0][1].split("\t")
+    ]
+    missing_columns = [name for name in required_columns if name not in column_names]
+    if missing_columns:
+        missing = ", ".join(repr(name) for name in missing_columns)
+        raise ValueError(f"comm file {comm_file} has no {missing} column")
 
-    logger.debug("Read %d comm passes from %s", len(rows), comm_file)
+    rows = []
+    for line_number, line in content_lines[2:]:
+        fields = [field.strip(ASCII_WHITESPACE) for field in line.split("\t")]
+        problem = None
+        if len(fields) > len(column_names):
+            problem = (
+                f"has {len(fields)} fields but the header has "
+                f"{len(column_names)} columns"
+            )
+            fields = fields[: len(column_names)]
+        fields += [""] * (len(column_names) - len(fields))
+        values = dict(zip(column_names, fields, strict=True))
+        rows.append(CommRow(line_number, line, values, problem))
+
+    logger.debug("Read %d comm pass rows from %s", len(rows), comm_file)
     return rows
 
 
@@ -355,6 +411,12 @@ def make_pass_record(
     dict[str, dict[str, str]]
         Record mapping each field in :data:`OUTPUT_FIELDS` to its label and value.
 
+    Raises
+    ------
+    ValueError
+        If ``TStart (GMT)`` is not a ``YYYY:DOY:HH:MM[:SS]`` date, or BOT or EOT
+        is not an ``HHMM`` time. The message names the field and its value.
+
     Examples
     --------
     >>> row = {
@@ -371,15 +433,19 @@ def make_pass_record(
     def column(field_name: str) -> str:
         return row.get(f"{dsn_type}.{field_name}", "")
 
-    support_start_date = row["TStart (GMT)"]
+    support_start_date = row.get("TStart (GMT)", "")
+    if not DOY_DATE_PATTERN.match(support_start_date):
+        raise ValueError(
+            f"TStart (GMT) {support_start_date!r} is not a YYYY:DOY:HH:MM:SS date"
+        )
     computed_values = {}
     track_unix_times = {}
     for track in ("bot", "eot"):
         try:
             unix_time = track_unix_time(column(track), support_start_date)
-        except ValueError as error:
+        except ValueError:
             raise ValueError(
-                f"bad {track.upper()} in comm pass row {row}: {error}"
+                f"{track.upper()} {column(track)!r} is not an HHMM time"
             ) from None
         track_unix_times[track] = unix_time
         computed_values[track] = column(track).zfill(4)
@@ -397,6 +463,69 @@ def make_pass_record(
         }
         for output_field in OUTPUT_FIELDS
     }
+
+
+def make_pass_records(
+    comm_rows: list[CommRow],
+    dsn_type: str = DEFAULT_DSN_TYPE,
+    local_timezone: str = DEFAULT_TIMEZONE,
+) -> tuple[list[DsnRecord], list[SkippedRow]]:
+    """Make DSN summary records from comm pass rows, skipping rows that are bad.
+
+    Returns the records for the good rows, and the skipped rows with the reason.
+    """
+    records = []
+    skipped_rows = []
+    for comm_row in comm_rows:
+        if comm_row.problem is not None:
+            skipped_rows.append(SkippedRow(comm_row, comm_row.problem))
+            continue
+        try:
+            records.append(
+                make_pass_record(
+                    comm_row.values, dsn_type=dsn_type, local_timezone=local_timezone
+                )
+            )
+        except ValueError as error:
+            skipped_rows.append(SkippedRow(comm_row, str(error)))
+    return records, skipped_rows
+
+
+def escape_non_printable(text: str) -> str:
+    """Show non-printing and non-ASCII characters (other than tab) as ``\\xNN``.
+
+    Examples
+    --------
+    >>> print(escape_non_printable("LGA \\xa0"))
+    LGA \\xa0
+    """
+    return "".join(
+        character
+        if character == "\t" or (character.isascii() and character.isprintable())
+        else f"\\x{ord(character):02x}"
+        for character in text
+    )
+
+
+def format_skipped_row(comm_file: Path, skipped_row: SkippedRow, dsn_type: str) -> str:
+    """Format the log message for a skipped comm pass row.
+
+    It gives where the row is in the comm file, what identifies the event in iFOT,
+    why it was skipped, and the raw row, e.g.::
+
+        skipped comm pass at .../comm/2026:357:12:00:00.000.rdb line 7
+          (iFOT DSN_COMM event TStart 2026:356:02:35:00.000, station DSS-36): BOT ...
+          row: DSN Comm Time	2026:356:02:35:00.000	...
+    """
+    comm_row = skipped_row.comm_row
+    tstart = comm_row.values.get("TStart (GMT)") or "?"
+    station = comm_row.values.get(f"{dsn_type}.station") or "?"
+    return (
+        f"skipped comm pass at {comm_file} line {comm_row.line_number}\n"
+        f"  (iFOT {dsn_type} event TStart {tstart}, station {station}): "
+        f"{skipped_row.reason}\n"
+        f"  row: {escape_non_printable(comm_row.text)}"
+    )
 
 
 # ---------------------------------------------------------------------------------
@@ -679,10 +808,11 @@ def make_dsn_summary(
     allow_stale: bool = False,
     dsn_type: str = DEFAULT_DSN_TYPE,
     local_timezone: str = DEFAULT_TIMEZONE,
-) -> list[Path]:
+) -> DsnSummaryResult:
     """Make the DSN summary from the latest comm events file and write the outputs.
 
-    Returns the paths written.
+    Bad comm pass rows are skipped, each logged as an error, and the summary is
+    written from the remaining rows. Returns the paths written and the rows skipped.
 
     Raises
     ------
@@ -691,7 +821,8 @@ def make_dsn_summary(
     StaleCommFileError
         If the latest comm events file is too old and ``allow_stale`` is false.
     ValueError
-        If the comm events file cannot be parsed.
+        If the comm events file has no header, or lacks the TStart (GMT), BOT or EOT
+        column.
     """
     comm_file = find_latest_comm_file(comm_dir)
     logger.info("Reading %s", comm_file)
@@ -702,11 +833,13 @@ def make_dsn_summary(
             raise
         logger.warning("%s (continuing because of --allow-stale)", stale_error)
 
-    rows = read_comm_rows(comm_file)
-    records = [
-        make_pass_record(row, dsn_type=dsn_type, local_timezone=local_timezone)
-        for row in rows
-    ]
+    required_columns = ("TStart (GMT)", f"{dsn_type}.bot", f"{dsn_type}.eot")
+    comm_rows = read_comm_rows(comm_file, required_columns=required_columns)
+    records, skipped_rows = make_pass_records(
+        comm_rows, dsn_type=dsn_type, local_timezone=local_timezone
+    )
+    for skipped_row in skipped_rows:
+        logger.error("%s", format_skipped_row(comm_file, skipped_row, dsn_type))
     written_paths = write_summary_files(records, out_dirs)
     logger.info(
         "Wrote %d comm passes to %s",
@@ -717,7 +850,7 @@ def make_dsn_summary(
         # Valid data (the files are still written), but worth noting: there should
         # always be passes ahead. The hourly job watch alerts on this condition.
         logger.warning("no upcoming DSN comm in %s", comm_file)
-    return written_paths
+    return DsnSummaryResult(written_paths, skipped_rows)
 
 
 def split_out_dirs(out_dir_args: list[str]) -> list[Path]:
@@ -834,7 +967,7 @@ def main(sys_args: list[str] | None = None) -> int:
 
     current_unix_time = date_to_unix_time(args.date) if args.date else time.time()
     try:
-        make_dsn_summary(
+        result = make_dsn_summary(
             comm_dir=comm_dir,
             out_dirs=out_dirs,
             current_unix_time=current_unix_time,
@@ -846,7 +979,8 @@ def main(sys_args: list[str] | None = None) -> int:
     except (OSError, ValueError) as error:
         logger.error("%s", error)
         return 1
-    return 0
+    # Skipped rows are already logged; fail so task_schedule sends an alert.
+    return 1 if result.skipped_rows else 0
 
 
 if __name__ == "__main__":

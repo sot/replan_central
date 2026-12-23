@@ -69,9 +69,10 @@ both must be given.
 | 0 | Summary written | `INFO Reading <comm file>`, `INFO Wrote <N> comm passes to <folders>` |
 | 0 | No pass has its BOT after now (empty or past-only schedule) | as above, plus `WARNING no upcoming DSN comm in <comm file>`; the files are still written |
 | 0 | Comm file too old, with `--allow-stale` | as above, plus `WARNING most recent comm iFOT file ... is too old ...` |
-| 1 | No comm file, comm file too old, or comm file can't be parsed | `ERROR <reason>`; nothing is written |
+| 1 | One or more bad comm pass rows | `ERROR skipped comm pass at ...` for each (see [Bad rows](#bad-rows)); the files are written from the remaining rows |
+| 1 | No comm file, comm file too old, no header, or missing `TStart (GMT)`, BOT or EOT column | `ERROR <reason>`; nothing is written |
 | 1 | An output can't be written | `ERROR <reason>`; folders written before the failure keep their new files |
-| 1 | Any other unexpected error (e.g. a missing `TStart (GMT)` column) | Python traceback |
+| 1 | Any other unexpected error | Python traceback |
 | 2 | Bad command-line options, or `SKA` unset without `--comm-dir` and `--out-dir` | argparse usage message |
 
 Log lines go to standard error as `<date> <LEVEL> <message>`; task_schedule copies
@@ -103,10 +104,12 @@ $SKA/data/arc3/iFOT_events/comm/2026:357:12:00:00.000.rdb
 
 ### Format
 
-RDB: tab-separated text, Latin-1 encoded. Line 1 holds the column names, line 2 the
-RDB column types, and each further line is one comm pass. Lines starting with `#`
-are skipped. Leading and trailing ASCII spaces and tabs are removed from each value;
-everything is kept as text.
+RDB: tab-separated text, Latin-1 encoded. The first line holds the column names, the
+second the RDB column types, and each further line is one comm pass. Lines starting
+with `#` and blank lines are skipped. Lines are split on newlines only (a trailing
+`\r` is removed), so a stray Latin-1 control character inside a value can't split a
+row. Leading and trailing ASCII whitespace is removed from each value; everything is
+kept as text.
 
 Example (tabs shown as spaces):
 
@@ -127,6 +130,38 @@ Columns used:
 `TStop (GMT)`, `Type Description` and `DSN_COMM.config` are read but not used. The
 `DSN_COMM.lga` value is normally a single Latin-1 non-breaking space (byte `0xA0`),
 which is kept: only ASCII whitespace is stripped.
+
+### Bad rows
+
+A comm pass row is skipped when:
+
+- `TStart (GMT)` is not a `YYYY:DOY:HH:MM[:SS[.sss]]` date;
+- BOT or EOT is not an `HHMM` time (1 to 4 digits);
+- it has more tab-separated fields than the header has columns.
+
+The summary is still written from the other rows, so readers keep an up-to-date
+schedule missing only that pass, and the run exits 1 so that task_schedule sends an
+alert. Each skipped row is logged as:
+
+```
+ERROR skipped comm pass at <comm file> line <n>
+  (iFOT DSN_COMM event TStart <TStart (GMT)>, station <station>): <reason>
+  row: <the line as read>
+```
+
+- `<n>` is the line number in the comm file, so `sed -n <n>p <comm file>` shows it.
+- `TStart (GMT)` and the station identify the event in iFOT's `DSN_COMM` table.
+- Non-printing and non-ASCII characters in the row (other than tabs) are shown as
+  `\xNN`, so the row is unambiguous in an alert email.
+
+The log line appears in the task alert email (task_schedule includes the last 50
+lines of output of a failed step) and in `arc.log`. The comm file itself is kept for
+5 days in `$SKA/data/arc3/iFOT_events/comm` (`keep_event_days` in `arc3.cfg`), and
+permanently in the iFOT time machine, `$SKA/data/arc3/iFOT_time_machine` (a git
+repository tagged by date).
+
+A file with no header line, or without the `TStart (GMT)`, BOT or EOT column, is not
+a bad row: the run fails and nothing is written.
 
 ## How the times are worked out
 
@@ -366,6 +401,10 @@ In addition:
   such as `2026:364:00:35:02.000`. This gives `2026:364:00:35:00.000`.
 - An empty schedule gives YAML that loads as `[]` (`make_timeline.py` loops over
   it, so it must not load as `None`).
+- A bad BOT or EOT is skipped and reported (see [Bad rows](#bad-rows)). The Perl
+  printed it as `0000` and carried on, giving a wrong pass time with no alert.
+- The default input folder is `$SKA/data/arc3/iFOT_events/comm` (Ska3 arc); the Perl
+  read `$SKA/data/arc/iFOT_events/comm`.
 - The local time zone is set by `--timezone` (default `America/New_York`) rather
   than taken from the host.
 - The Perl `-test` option is replaced by `--allow-stale`; the outputs are not

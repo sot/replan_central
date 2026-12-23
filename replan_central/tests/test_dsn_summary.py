@@ -32,6 +32,7 @@ from replan_central.dsn_summary import (
     StaleCommFileError,
     check_comm_file_age,
     comm_file_unix_time,
+    escape_non_printable,
     find_latest_comm_file,
     format_perl_dump,
     format_xml,
@@ -72,7 +73,7 @@ def comm_dir(tmp_path: Path) -> Path:
 @pytest.fixture(scope="module")
 def production_records() -> list[dict[str, dict[str, str]]]:
     rows = read_comm_rows(TEST_DATA_DIR / "comm_2026_357.rdb")
-    return [make_pass_record(row) for row in rows]
+    return [make_pass_record(row.values) for row in rows]
 
 
 # ---------------------------------------------------------------------------------
@@ -118,7 +119,9 @@ def test_check_comm_file_age_too_old():
 def test_read_comm_rows_real_file():
     rows = read_comm_rows(TEST_DATA_DIR / "comm_2024_177.rdb")
     assert len(rows) == 28
-    first_row = rows[0]
+    assert rows[0].line_number == 3
+    assert rows[0].problem is None
+    first_row = rows[0].values
     assert first_row["TStart (GMT)"] == "2024:174:18:50:00.000"
     assert first_row["DSN_COMM.bot"] == "1950"
     assert first_row["DSN_COMM.station"] == "DSS-56"
@@ -138,13 +141,15 @@ def test_read_comm_rows_strips_ascii_whitespace_and_skips_comments(tmp_path: Pat
         b"  2024:174:18:50:00.000 \t0300\t\n"
     )
     rows = read_comm_rows(rdb_path)
-    assert rows == [
-        {
-            "TStart (GMT)": "2024:174:18:50:00.000",
-            "DSN_COMM.bot": "0300",
-            "DSN_COMM.site": "",
-        }
-    ]
+    assert len(rows) == 1
+    assert rows[0].values == {
+        "TStart (GMT)": "2024:174:18:50:00.000",
+        "DSN_COMM.bot": "0300",
+        "DSN_COMM.site": "",
+    }
+    # Line numbers count every line in the file, including the comment
+    assert rows[0].line_number == 4
+    assert rows[0].text == "  2024:174:18:50:00.000 \t0300\t"
 
 
 # ---------------------------------------------------------------------------------
@@ -175,7 +180,7 @@ def record_values(record: dict[str, dict[str, str]]) -> dict[str, str]:
 
 
 def test_make_pass_record_real_row():
-    row = read_comm_rows(TEST_DATA_DIR / "comm_2024_177.rdb")[0]
+    row = read_comm_rows(TEST_DATA_DIR / "comm_2024_177.rdb")[0].values
     record = make_pass_record(row)
     assert record_values(record) == {
         "sched_support_time": "174/1850-2105",
@@ -656,3 +661,119 @@ def test_main_warns_for_empty_schedule(
         exit_code = run_main_at(comm_dir_path, tmp_path / "out", COMM_2026_CURRENT_DATE)
     assert exit_code == 0
     assert "no upcoming DSN comm" in caplog.text
+
+
+# ---------------------------------------------------------------------------------
+# Bad rows
+# ---------------------------------------------------------------------------------
+
+BAD_ROW_LINE_NUMBER = 7  # The 5th pass in comm_2026_357.rdb (DSS-36, 2026:356)
+
+
+def make_comm_dir_with_line(tmp_path: Path, line_number: int, new_line: str) -> Path:
+    """Copy comm_2026_357.rdb with one line replaced, under its arc-style name."""
+    comm_dir_path = tmp_path / "comm"
+    comm_dir_path.mkdir()
+    lines = (TEST_DATA_DIR / "comm_2026_357.rdb").read_bytes().decode("latin-1")
+    lines = lines.split("\n")
+    lines[line_number - 1] = new_line
+    (comm_dir_path / COMM_2026_FILE_NAME).write_bytes(
+        "\n".join(lines).encode("latin-1")
+    )
+    return comm_dir_path
+
+
+def original_line(line_number: int) -> str:
+    text = (TEST_DATA_DIR / "comm_2026_357.rdb").read_bytes().decode("latin-1")
+    return text.split("\n")[line_number - 1]
+
+
+def run_main_on(comm_dir_path: Path, out_dir: Path) -> int:
+    return main(
+        [
+            "--comm-dir",
+            str(comm_dir_path),
+            "--out-dir",
+            str(out_dir),
+            "--date",
+            COMM_2026_CURRENT_DATE,
+        ]
+    )
+
+
+def test_main_skips_bad_row_writes_rest_and_fails(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad_line = original_line(BAD_ROW_LINE_NUMBER).replace("\t0320\t", "\tXX20\t")
+    comm_dir_path = make_comm_dir_with_line(tmp_path, BAD_ROW_LINE_NUMBER, bad_line)
+    out_dir = tmp_path / "out"
+
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_on(comm_dir_path, out_dir)
+
+    assert exit_code == 1
+    comm_file = comm_dir_path / COMM_2026_FILE_NAME
+    assert f"skipped comm pass at {comm_file} line 7\n" in caplog.text
+    assert (
+        "  (iFOT DSN_COMM event TStart 2026:356:02:35:00.000, station DSS-36): "
+        "BOT 'XX20' is not an HHMM time\n"
+    ) in caplog.text
+    assert "  row: " + escape_non_printable(bad_line) in caplog.text
+    assert "\\xa0" in caplog.text  # Non-printing LGA shown escaped
+
+    # The other 25 passes are written
+    expected_values = load_perl_yaml_values()
+    del expected_values[BAD_ROW_LINE_NUMBER - 3]
+    written = yaml.safe_load((out_dir / "dsn_summary.yaml").read_text())
+    assert written == expected_values
+    assert len((out_dir / "dsn_summary.dat").read_text().splitlines()) == 2 + 25
+
+
+def test_main_skips_row_with_bad_tstart(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad_line = original_line(BAD_ROW_LINE_NUMBER).replace(
+        "2026:356:02:35:00.000", "2026:356:2:35", 1
+    )
+    comm_dir_path = make_comm_dir_with_line(tmp_path, BAD_ROW_LINE_NUMBER, bad_line)
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_on(comm_dir_path, tmp_path / "out")
+    assert exit_code == 1
+    assert "TStart (GMT) '2026:356:2:35' is not a YYYY:DOY:HH:MM:SS date" in caplog.text
+
+
+def test_main_skips_row_with_too_many_fields(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad_line = original_line(BAD_ROW_LINE_NUMBER) + "\textra"
+    comm_dir_path = make_comm_dir_with_line(tmp_path, BAD_ROW_LINE_NUMBER, bad_line)
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_on(comm_dir_path, tmp_path / "out")
+    assert exit_code == 1
+    assert "has 13 fields but the header has 12 columns" in caplog.text
+
+
+def test_main_missing_required_column_fails_whole_file(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    header = original_line(1).replace("TStart (GMT)", "Start time")
+    comm_dir_path = make_comm_dir_with_line(tmp_path, 1, header)
+    out_dir = tmp_path / "out"
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_on(comm_dir_path, out_dir)
+    assert exit_code == 1
+    assert "has no 'TStart (GMT)' column" in caplog.text
+    assert not out_dir.exists()
+
+
+def test_read_comm_rows_splits_only_on_newline(tmp_path: Path) -> None:
+    """Latin-1 control characters such as \\x85 must not split a row (as in Perl)."""
+    rdb_path = tmp_path / "test.rdb"
+    rdb_path.write_bytes(
+        b"TStart (GMT)\tDSN_COMM.activity\r\n"
+        b"21S\t14S\r\n"
+        b"2024:174:18:50:00.000\tTKG\x85PASS\x0c\r\n"
+    )
+    rows = read_comm_rows(rdb_path)
+    assert len(rows) == 1
+    assert rows[0].values["DSN_COMM.activity"] == "TKG\x85PASS"
