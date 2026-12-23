@@ -8,7 +8,9 @@ Test data in ``tests/data/dsn_summary``:
   ``dsn_summary.yaml`` that the Perl ``dsn_summary.pl`` wrote in December 2026.
 - ``expected/dsn_summary.*``: the production Perl outputs for ``comm_2026_357.rdb``,
   with one intentional change: the Perl code added 2 s to BOT/EOT times that roll
-  over to the next day, which this module does not do.
+  over to the next day, which this module does not do. The .dat, .dmp and .xml
+  outputs must match these byte for byte. The YAML output is compared by value
+  instead: it quotes values such as ``'0035'`` that the Perl output left bare.
 
 The files are stored without colons in their names and copied to a temporary
 directory with the arc-style ``YYYY:DOY:HH:MM:SS.sss.rdb`` names as needed.
@@ -42,6 +44,8 @@ from replan_central.dsn_summary import (
 TEST_DATA_DIR = Path(__file__).parent / "data" / "dsn_summary"
 EXPECTED_DIR = TEST_DATA_DIR / "expected"
 EXTENSIONS = ["dat", "yaml", "dmp", "xml"]
+# Outputs that match the Perl output byte for byte (YAML is compared by value)
+EXACT_MATCH_EXTENSIONS = ["dat", "dmp", "xml"]
 
 # Arc-style file name for comm_2026_357.rdb, and a "current" time 30 minutes later.
 COMM_2026_FILE_NAME = "2026:357:12:00:00.000.rdb"
@@ -237,44 +241,72 @@ def test_make_pass_record_bad_bot_raises():
 # ---------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("extension", EXTENSIONS)
+def load_perl_yaml_values() -> list:
+    """Load the Perl-written YAML with every value as the string Perl meant."""
+    return yaml.load(read_expected("yaml"), Loader=yaml.BaseLoader)
+
+
+@pytest.mark.parametrize("extension", EXACT_MATCH_EXTENSIONS)
 def test_output_matches_perl_production_file(production_records, extension):
-    """Each output format reproduces the Perl dsn_summary.pl output byte for byte."""
+    """These outputs reproduce the Perl dsn_summary.pl output byte for byte."""
     formatter = OUTPUT_FORMATTERS[extension]
     assert formatter(production_records) == read_expected(extension)
 
 
-def test_yaml_quoting():
+def test_yaml_matches_perl_values(production_records):
+    """A standard YAML load gives the same strings Perl wrote (and meant)."""
+    loaded = yaml.safe_load(format_yaml(production_records))
+    assert loaded == load_perl_yaml_values()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "0035",  # Bare, YAML 1.1 reads this as octal 29
+        "0800",
+        "1915",
+        "1797794100",
+        "yes",
+        "on",
+        "~",
+        "12:30",  # Bare, YAML 1.1 reads this as base 60
+        "2026-12-23",  # Bare, YAML reads this as a date
+        "",
+        "a: b",
+        "it's",
+        "1415-1515 EST, Sun 20 Dec",
+    ],
+)
+def test_yaml_values_round_trip_as_strings(value):
+    records = [{"field": {"label": "Label", "value": value}}]
+    assert yaml.safe_load(format_yaml(records)) == records
+
+
+def test_yaml_layout():
     records = [
         {
-            "empty": {"label": "Empty", "value": ""},
-            "colon": {"label": "Colon", "value": "a: b"},
-            "quote": {"label": "Quote", "value": "it's"},
-            "comma": {"label": "Comma", "value": "1415-1515 EST, Sun 20 Dec"},
-            "nonascii": {"label": "LGA", "value": "\xa0"},
+            "station": {"label": "Station", "value": "DSS-24"},
+            "bot": {"label": "BOT", "value": "0035"},
+            "lga": {"label": "LGA", "value": "\xa0"},
         }
     ]
+    # Keys sorted, ambiguous values quoted, non-ASCII removed (as the Perl did)
     assert format_yaml(records) == (
         "--- #YAML:1.0\n"
-        "- colon:\n"
-        "    label: Colon\n"
-        "    value: 'a: b'\n"
-        "  comma:\n"
-        "    label: Comma\n"
-        "    value: 1415-1515 EST, Sun 20 Dec\n"
-        "  empty:\n"
-        "    label: Empty\n"
-        "    value: ''\n"
-        "  nonascii:\n"
+        "- bot:\n"
+        "    label: BOT\n"
+        "    value: '0035'\n"
+        "  lga:\n"
         "    label: LGA\n"
         "    value: ''\n"
-        "  quote:\n"
-        "    label: Quote\n"
-        "    value: it's\n"
+        "  station:\n"
+        "    label: Station\n"
+        "    value: DSS-24\n"
     )
 
 
 def test_read_dsn_summary_keeps_strings(tmp_path: Path):
+    """read_dsn_summary also reads older Perl-written files correctly."""
     yaml_path = tmp_path / "dsn_summary.yaml"
     yaml_path.write_text(read_expected("yaml"))
     records = read_dsn_summary(yaml_path)
@@ -317,11 +349,13 @@ def test_perl_dump_evaluates_in_perl(production_records, tmp_path: Path):
 
 
 def assert_outputs_match_expected(out_dir: Path):
-    for extension in EXTENSIONS:
+    for extension in EXACT_MATCH_EXTENSIONS:
         output_text = (
             (out_dir / f"dsn_summary.{extension}").read_bytes().decode("latin-1")
         )
         assert output_text == read_expected(extension), extension
+    yaml_text = (out_dir / "dsn_summary.yaml").read_text(encoding="ascii")
+    assert yaml.safe_load(yaml_text) == load_perl_yaml_values()
     # No temporary files are left behind.
     assert sorted(path.name for path in out_dir.iterdir()) == sorted(
         f"dsn_summary.{extension}" for extension in EXTENSIONS
@@ -462,7 +496,7 @@ def test_main_empty_schedule_writes_empty_list(tmp_path: Path):
 
     assert exit_code == 0
     yaml_text = (out_dir / "dsn_summary.yaml").read_text()
-    assert yaml_text == "--- []\n"
+    assert yaml_text == "--- #YAML:1.0\n[]\n"
     assert yaml.safe_load(yaml_text) == []
     assert read_dsn_summary(out_dir / "dsn_summary.yaml") == []
     assert (out_dir / "dsn_summary.dmp").read_text() == "$VAR1 = [];\n"

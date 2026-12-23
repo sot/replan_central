@@ -11,10 +11,13 @@ four formats to each output directory:
 ``dsn_summary.xml``    Perl ``Data::DumpXML`` layout
 =====================  ==================================================
 
-The outputs match the Perl tool's byte for byte so that existing readers keep
-working, with one intentional change: when a track's BOT/EOT rolls over to the next
-day, the Perl code added 2 s more than a day (for leap seconds, which unix time does
-not count). This module does not.
+The .dat, .dmp and .xml outputs match the Perl tool's byte for byte so that
+existing readers keep working. The YAML has the same layout and values, but it
+quotes values that a standard YAML reader would otherwise not read as text: Perl
+wrote BOT ``0035`` bare, which ``yaml.safe_load`` reads as the octal number 29, and
+this module writes ``'0035'``. One other intentional change: when a track's BOT/EOT
+rolls over to the next day, the Perl code added 2 s more than a day (for leap
+seconds, which unix time does not count). This module does not.
 
 Input
 -----
@@ -40,8 +43,8 @@ Each comm pass becomes a record mapping each output field name to a
         ...
     }
 
-Read the YAML output from Python with :func:`read_dsn_summary`, which keeps every
-value a string (``yaml.safe_load`` would read a BOT of ``0035`` as the number 29).
+The YAML output loads with ``yaml.safe_load`` with every value a string. To read
+older YAML files written by the Perl tool, use :func:`read_dsn_summary`.
 
 Examples
 --------
@@ -61,6 +64,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, NamedTuple
 from zoneinfo import ZoneInfo
+
+import yaml
 
 logger = logging.getLogger("replan_central.dsn_summary")
 
@@ -427,63 +432,49 @@ def format_text_table(records: list[DsnRecord]) -> str:
     return label_line + dash_line + "".join(record_lines)
 
 
-# Strings that the Perl YAML module would not write as plain (unquoted) scalars.
-YAML_NOT_PLAIN_PATTERNS = [
-    re.compile(r"^[\s{\[~`'\"!@#>|%&?*^]"),  # starts with an indicator or space
-    re.compile(r"[{}\[\]]"),  # flow collection characters
-    re.compile(r"[:\-?]\s"),  # "key: ", "- ", "? "
-    re.compile(r"\s#"),  # comment
-    re.compile(r":$"),
-    re.compile(r"[\s|>]$"),  # ends with space or block indicator
-]
+# First line of the YAML output, kept from the Perl YAML module's output.
+YAML_HEADER = "--- #YAML:1.0\n"
 
 
-def format_yaml_scalar(value: str) -> str:
-    """Format a string as a YAML scalar, plain when safe and quoted otherwise.
+def remove_non_ascii(value: str) -> str:
+    """Remove non-ASCII characters.
 
     Examples
     --------
-    >>> format_yaml_scalar("TKG PASS")
-    'TKG PASS'
-    >>> format_yaml_scalar("")
-    "''"
-    >>> format_yaml_scalar("a: b")
-    "'a: b'"
+    >>> remove_non_ascii("\\xa0")
+    ''
     """
-    if (
-        value
-        and value != "-"
-        and not any(pattern.search(value) for pattern in YAML_NOT_PLAIN_PATTERNS)
-    ):
-        return value
-    if "'" in value:
-        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-        return f'"{escaped}"'
-    return f"'{value}'"
+    return value.encode("ascii", errors="ignore").decode("ascii")
 
 
 def format_yaml(records: list[DsnRecord]) -> str:
-    """Format records as YAML, laid out as the Perl YAML module wrote it.
+    """Format records as YAML, with the layout the Perl YAML module wrote.
 
-    Keys are sorted. Non-ASCII characters are removed after formatting (typically the
-    non-breaking space in the LGA field, which becomes ``''``), as the Perl code did.
+    Keys are sorted. Values that a YAML reader would otherwise take as something
+    other than a string (``0035``, ``1915``, ``yes``, ...) are quoted, so
+    ``yaml.safe_load`` gives back exactly these strings. Non-ASCII characters are
+    removed (typically the non-breaking space in the LGA field, which becomes
+    ``''``), as the Perl code did. With no records the output loads as ``[]``.
 
-    With no records the output is ``--- []``, an explicit empty list, so that
-    ``yaml.safe_load`` gives ``[]`` rather than ``None``.
+    Examples
+    --------
+    >>> print(format_yaml([{"bot": {"label": "BOT", "value": "0035"}}]), end="")
+    --- #YAML:1.0
+    - bot:
+        label: BOT
+        value: '0035'
     """
-    if not records:
-        return "--- []\n"
-    lines = ["--- #YAML:1.0"]
-    for record in records:
-        for index, field_name in enumerate(sorted(record)):
-            prefix = "- " if index == 0 else "  "
-            lines.append(f"{prefix}{field_name}:")
-            lines.extend(
-                f"    {key}: {format_yaml_scalar(value)}"
-                for key, value in sorted(record[field_name].items())
-            )
-    text = "\n".join(lines) + "\n"
-    return text.encode("ascii", errors="ignore").decode("ascii")
+    ascii_records = [
+        {
+            field_name: {key: remove_non_ascii(value) for key, value in field.items()}
+            for field_name, field in record.items()
+        }
+        for record in records
+    ]
+    body = yaml.safe_dump(
+        ascii_records, sort_keys=True, default_flow_style=False, width=float("inf")
+    )
+    return YAML_HEADER + body
 
 
 def format_perl_string(value: str) -> str:
@@ -605,8 +596,9 @@ OUTPUT_FORMATTERS: dict[str, Callable[[list[DsnRecord]], str]] = {
 def read_dsn_summary(path: str | Path) -> list[DsnRecord]:
     """Read a ``dsn_summary.yaml`` file, keeping every value as a string.
 
-    A plain ``yaml.safe_load`` reads values such as BOT ``0035`` as numbers (as YAML
-    1.1 octal, giving 29), so use this function to get the values as written.
+    Files written by this module load correctly with ``yaml.safe_load`` too. This
+    function also handles older files written by the Perl tool, which left values
+    such as BOT ``0035`` unquoted (``yaml.safe_load`` reads that as the octal 29).
 
     Examples
     --------
@@ -615,8 +607,6 @@ def read_dsn_summary(path: str | Path) -> list[DsnRecord]:
     >>> records[0]["station"]["value"]  # doctest: +SKIP
     'DSS-23'
     """
-    import yaml
-
     text = Path(path).read_text(encoding="ascii")
     return yaml.load(text, Loader=yaml.BaseLoader) or []
 
