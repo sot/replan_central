@@ -17,6 +17,7 @@ directory with the arc-style ``YYYY:DOY:HH:MM:SS.sss.rdb`` names as needed.
 """
 
 import logging
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -572,3 +573,32 @@ def test_read_comm_rows_header_only(tmp_path: Path):
     rdb_path = tmp_path / "header_only.rdb"
     rdb_path.write_text(COMM_HEADER)
     assert read_comm_rows(rdb_path) == []
+
+
+# ---------------------------------------------------------------------------------
+# Documentation
+# ---------------------------------------------------------------------------------
+
+DOCS_PATH = Path(__file__).parents[2] / "docs" / "dsn_summary.md"
+
+
+@pytest.mark.skipif(not DOCS_PATH.exists(), reason="needs a source checkout with docs/")
+def test_docs_dat_column_positions_match_code():
+    """docs/dsn_summary.md documents the .dat column positions other teams rely on."""
+    documented = dict(
+        re.findall(
+            r"^\| ([A-Za-z() ]+?) \| `\[(\d+:\d+)\]` \|$", DOCS_PATH.read_text(), re.M
+        )
+    )
+    computed = {}
+    position = 0
+    for output_field in OUTPUT_FIELDS:
+        if not output_field.in_text_table:
+            continue
+        width = len(output_field.table_format % "") + 1
+        leading_space = 1 if output_field.table_format.startswith(" ") else 0
+        computed[output_field.label] = (
+            f"{position + leading_space}:{position + width - 1}"
+        )
+        position += width
+    assert documented == computed

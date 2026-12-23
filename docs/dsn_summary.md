@@ -1,0 +1,364 @@
+# DSN summary (`replan-central-dsn-summary`)
+
+`replan-central-dsn-summary` writes a summary of the near-term Chandra DSN comm
+schedule. It replaces the Perl `dsn_summary.pl` (from the old `dsn_summary` task)
+and runs as a step of the replan_central `arc` task.
+
+Each run reads the most recent iFOT comm events file that arc has fetched, and writes
+the same schedule in four formats (`dsn_summary.dat`, `.yaml`, `.dmp`, `.xml`) to
+each output folder. Several tools in other teams read these files, so their content
+and layout are a contract: see [Readers](#readers).
+
+Code: `replan_central/dsn_summary.py`. Tests: `replan_central/tests/test_dsn_summary.py`.
+
+- [Running it](#running-it)
+- [Input](#input)
+- [How the times are worked out](#how-the-times-are-worked-out)
+- [Outputs](#outputs)
+- [Fields](#fields)
+- [File formats](#file-formats)
+- [Readers](#readers)
+- [Differences from the Perl dsn_summary.pl](#differences-from-the-perl-dsn_summarypl)
+- [Testing](#testing)
+
+## Running it
+
+### In production
+
+`replan_central/task_schedule.cfg` runs it as the last `exec 10` step of the `arc`
+task, every 10 minutes:
+
+```
+exec 10 : replan-central-dsn-summary --comm-dir $ENV{SKA}/data/arc3/iFOT_events/comm --out-dir $ENV{SKA}/data/dsn_summary --out-dir /data/mta4/proj/rac/ops/ephem
+```
+
+Why there:
+
+- **After the input is written.** `task_schedule3.pl` starts every step's counter at
+  0 and advances them all after every run, so all `exec 10` steps run in the same
+  run, in the order listed. This step therefore always runs after
+  `replan-central-get-iFOT-events` has finished writing the comm file it reads.
+- **Last.** When a step exits non-zero, `task_schedule3.pl` skips the remaining steps
+  of that run and sends an alert. As the last step, a failure here skips nothing.
+
+### By hand
+
+```bash
+replan-central-dsn-summary --help
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--comm-dir DIR` | `$SKA/data/arc3/iFOT_events/comm` | Folder of arc comm event files |
+| `--out-dir DIR` | `$SKA/data/dsn_summary` | Output folder, created if needed. Repeat the option, or separate folders with `:`, to write to several |
+| `--max-age DAYS` | `1.0` | Fail if the newest comm file is this old or older |
+| `--allow-stale` | off | Log a warning and carry on instead of failing on an old comm file |
+| `--date DATE` | now | "Now" for the age check, in any CxoTime format |
+| `--dsn-type NAME` | `DSN_COMM` | iFOT table name that prefixes the input columns (`DSN_COMM` or `PASSPLAN`) |
+| `--timezone ZONE` | `America/New_York` | Time zone for the "Track time (local)" field |
+| `--log-level LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+
+`--comm-dir` and `--out-dir` default to folders under `$SKA`. If `SKA` is not set,
+both must be given.
+
+### Exit status and log messages
+
+| Exit status | When | Logged |
+|---|---|---|
+| 0 | Summary written | `INFO Reading <comm file>`, `INFO Wrote <N> comm passes to <folders>` |
+| 0 | Comm file too old, with `--allow-stale` | as above, plus `WARNING most recent comm iFOT file ... is too old ...` |
+| 1 | No comm file, comm file too old, or comm file can't be parsed | `ERROR <reason>`; nothing is written |
+| 1 | An output can't be written | `ERROR <reason>`; folders written before the failure keep their new files |
+| 1 | Any other unexpected error (e.g. a missing `TStart (GMT)` column) | Python traceback |
+| 2 | Bad command-line options, or `SKA` unset without `--comm-dir` and `--out-dir` | argparse usage message |
+
+Log lines go to standard error as `<date> <LEVEL> <message>`; task_schedule copies
+them into `arc.log`. The `arc` task's log check reports lines matching patterns
+including `error`, `warning`, `fatal` and `failed` (case-insensitive), so a failure
+here raises both the immediate task alert (non-zero exit) and the daily log-check
+report.
+
+## Input
+
+### Where it comes from
+
+Every 10 minutes `replan-central-get-iFOT-events` queries iFOT's `DSN_COMM` table
+(query `comm` in `replan_central/data/iFOT_queries.cfg`) and writes the result to a
+new file named for the query time (UTC):
+
+```
+$SKA/data/arc3/iFOT_events/comm/2026:357:12:00:00.000.rdb
+```
+
+### Which file is used
+
+- Only the **newest** file is read: the last name when sorted, which works because
+  the names are `YYYY:DOY:HH:MM:SS` dates. Files not named `????:???:??:??:??*.rdb`
+  are ignored.
+- The file must be less than `--max-age` days old (default 1), judged by the date in
+  its **name**, not its modification time. This guards against publishing an
+  out-of-date schedule if arc stops fetching.
+
+### Format
+
+RDB: tab-separated text, Latin-1 encoded. Line 1 holds the column names, line 2 the
+RDB column types, and each further line is one comm pass. Lines starting with `#`
+are skipped. Leading and trailing ASCII spaces and tabs are removed from each value;
+everything is kept as text.
+
+Example (tabs shown as spaces):
+
+```
+Type Description  TStart (GMT)           TStop (GMT)            DSN_COMM.bot  DSN_COMM.eot  DSN_COMM.station  DSN_COMM.config  DSN_COMM.site  DSN_COMM.sched_support_time  DSN_COMM.activity  DSN_COMM.lga  DSN_COMM.soe
+13S               21S                    21S                    4N            4N            6S                4S               9S             13S                          14S                1S            1S
+DSN Comm Time     2026:354:18:30:00.000  2026:354:20:30:00.000  1915          2015          DSS-23            0077             GOLDSTONE      354/1830-2030                TKG PASS           (nbsp)        O
+```
+
+Columns used:
+
+| Column | Used for |
+|---|---|
+| `TStart (GMT)` | Year and day of the support start, to place BOT/EOT in time |
+| `DSN_COMM.bot`, `DSN_COMM.eot` | Track start and end, `HHMM` UTC |
+| `DSN_COMM.sched_support_time`, `.station`, `.site`, `.activity`, `.lga`, `.soe` | Copied to the outputs as they are |
+
+`TStop (GMT)`, `Type Description` and `DSN_COMM.config` are read but not used. The
+`DSN_COMM.lga` value is normally a single Latin-1 non-breaking space (byte `0xA0`),
+which is kept: only ASCII whitespace is stripped.
+
+## How the times are worked out
+
+- **Day of BOT and EOT.** iFOT gives BOT and EOT as `HHMM` only. Each is placed on
+  the day the scheduled support starts (`TStart (GMT)`), or on the next day if that
+  would put it before the support start. For example, support starting 2026:363
+  23:50 with BOT `0035` gives BOT 2026:364 00:35. This also rolls over year ends
+  (2026:365 to 2027:001) and leap days (2024:366).
+- **Local time.** `track_local` converts BOT and EOT to `--timezone` (default
+  `America/New_York`, the zone of the HEAD servers). The zone name and date shown are
+  those at BOT.
+- **Daylight saving quirk** (same as the Perl): around the switch from daylight to
+  standard time, BOT and EOT can show the same local time. On 2026 Nov 1, a track
+  from 05:30 to 06:30 UTC shows as `0130-0130 EDT, Sun  1 Nov`.
+- **Unix time.** `bot_time` and `eot_time` are seconds since 1970-01-01 UTC (not
+  Chandra seconds).
+
+## Outputs
+
+### Files
+
+Every run writes all four files to each `--out-dir`:
+
+| File | Format | Encoding |
+|---|---|---|
+| `dsn_summary.dat` | Fixed-width text table | ASCII |
+| `dsn_summary.yaml` | YAML | ASCII (non-ASCII characters removed) |
+| `dsn_summary.dmp` | Perl `Data::Dumper` (`$VAR1 = [...]`) | Latin-1 (can contain `0xA0` in `lga`) |
+| `dsn_summary.xml` | Perl `Data::DumpXML` layout | ASCII (non-ASCII values base64 encoded) |
+
+Each file is written to a temporary name in the same folder and then renamed into
+place, so a reader never sees a partly written file. File permissions follow the
+umask of the account running the task.
+
+### Folders
+
+| Folder | Why |
+|---|---|
+| `$SKA/data/dsn_summary` | Read by `make_timeline.py`. |
+| `/data/mta4/proj/rac/ops/ephem` | The traditional location. Other teams copy the `.dat` from here; see [Readers](#readers). |
+
+The web pages <https://cxc.cfa.harvard.edu/mta/ASPECT/dsn_summary/> (all four files)
+and <https://cxc.harvard.edu/mta/dsn_summary.dat> serve copies. Which folder each is
+published from is not recorded in any repository; check on the HEAD servers.
+
+### Empty schedule
+
+If the comm file has no passes, the run still succeeds and writes:
+
+- `.dat`: the two header lines only;
+- `.yaml`: `--- #YAML:1.0` then `[]`, which loads as an empty list;
+- `.dmp`: `$VAR1 = [];`;
+- `.xml`: the header and `</data>`, with no records.
+
+## Fields
+
+Each comm pass becomes one record with these 15 fields. In every format a field has
+a `label` (the column title) and a `value`, and every value is text.
+
+| Field | Label | Meaning | Example | In `.dat` |
+|---|---|---|---|---|
+| `sched_support_time` | Support (GMT) | Scheduled support window, `DOY/HHMM-HHMM` UTC. The window is longer than the track; the end can fall on the next day | `354/1830-2030` | yes |
+| `bot` | BOT | Beginning of track, `HHMM` UTC | `1915` | yes |
+| `eot` | EOT | End of track, `HHMM` UTC | `2015` | yes |
+| `activity` | Activity | DSN activity | `TKG PASS` | no |
+| `soe` | SOE | DSN sequence of events code | `O` | no |
+| `station` | Station | DSN station; characters 4-5 are the antenna number | `DSS-23` | yes |
+| `site` | Site | DSN complex | `GOLDSTONE` | yes |
+| `lga` | LGA | Low-gain antenna field; normally a non-breaking space (empty in `.yaml`) | `\xa0` | no |
+| `track_local` | Track time (local) | `HHMM-HHMM ZZZ, Ddd dd Mmm` in `--timezone`; day of month space-padded to 2 characters | `1415-1515 EST, Sun 20 Dec` | yes |
+| `bot_year_day` | BOT year | BOT as `YYYY DOY.fff`, UTC, 3-decimal fraction of a day | `2026 354.802` | yes |
+| `eot_year_day` | EOT year | EOT, same format | `2026 354.844` | yes |
+| `bot_date` | BOT date | BOT as `YYYY:DOY:HH:MM:SS.sss` UTC | `2026:354:19:15:00.000` | no |
+| `eot_date` | EOT date | EOT, same format | `2026:354:20:15:00.000` | no |
+| `bot_time` | BOT time | BOT in unix seconds | `1797794100` | no |
+| `eot_time` | EOT time | EOT in unix seconds | `1797797700` | no |
+
+`bot` and `eot` are zero-padded to 4 digits.
+
+## File formats
+
+### `dsn_summary.dat`
+
+A fixed-width table: a line of labels, a line of dashes, then one line per pass in
+the order of the comm file. Every column is left-justified, padded to its width and
+followed by one space, so every line is 103 characters plus the newline (including
+trailing spaces).
+
+```
+Support (GMT)   BOT  EOT  Station   Site       Track time (local)         BOT year       EOT year
+--------------- ---- ---- --------- ---------  -------------------------  -------------  -------------
+354/1830-2030   1915 2015 DSS-23    GOLDSTONE  1415-1515 EST, Sun 20 Dec  2026 354.802   2026 354.844
+355/0215-0415   0300 0400 DSS-65    MADRID     2200-2300 EST, Sun 20 Dec  2026 355.125   2026 355.167
+```
+
+Character positions (Python slice notation, values padded with spaces):
+
+| Column | Positions |
+|---|---|
+| Support (GMT) | `[0:15]` |
+| BOT | `[16:20]` |
+| EOT | `[21:25]` |
+| Station | `[26:35]` |
+| Site | `[36:45]` |
+| Track time (local) | `[47:72]` |
+| BOT year | `[74:87]` |
+| EOT year | `[89:102]` |
+
+Readers parse this file both by position and by whitespace-separated words, so
+**the layout must not change**.
+
+### `dsn_summary.yaml`
+
+A list with one entry per pass; each entry maps field name to `label` and `value`.
+Keys are sorted.
+
+```yaml
+--- #YAML:1.0
+- activity:
+    label: Activity
+    value: TKG PASS
+  bot:
+    label: BOT
+    value: '1915'
+  bot_date:
+    label: BOT date
+    value: 2026:354:19:15:00.000
+  ...
+```
+
+Values that a YAML reader would otherwise read as something other than text are
+quoted (`'1915'`, `'0035'`, `'1797794100'`), so `yaml.safe_load` returns every value
+as a string. Non-ASCII characters are removed, so `lga` is `''`.
+
+Older files written by the Perl tool left these values unquoted. With
+`yaml.safe_load`, such a file gives `bot` `0035` as the number 29 (read as base 8),
+`0800` as the text `'0800'`, and `1915` as the number 1915. To read either kind of
+file with every value as text, use `replan_central.dsn_summary.read_dsn_summary()`.
+
+### `dsn_summary.dmp`
+
+Perl `Data::Dumper` output with its default indentation and sorted keys; a Perl
+program reads it with `my $VAR1; eval $file_contents;`.
+
+```perl
+$VAR1 = [
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1915'
+          ...
+        ];
+```
+
+### `dsn_summary.xml`
+
+The layout of Perl `Data::DumpXML`: one `<ref><hash>` per pass, holding a
+`<key>` and a nested `<ref><hash>` of `label` and `value` for each field. Values with
+non-ASCII characters (normally `lga`) are written as
+`<str encoding="base64">oA==</str>`.
+
+```xml
+<?xml version="1.0" encoding="US-ASCII"?>
+<!DOCTYPE data SYSTEM "http://www.cpan.org/modules/by-authors/Gisle_Aas/Data-DumpXML-1.04.dtd">
+<data xmlns="http://www.cpan.org/modules/by-authors/Gisle_Aas/Data-DumpXML-1.05.xsd">
+ <ref>
+  <hash>
+   <key>activity</key>
+    <ref>
+     <hash>
+      <key>label</key>
+       <str>Activity</str>
+      <key>value</key>
+       <str>TKG PASS</str>
+     </hash>
+    </ref>
+  ...
+```
+
+## Readers
+
+Known readers, from a search of the sot and acisops repositories (December 2026).
+Copies made outside these repositories (cron jobs, rsync) were not visible, so this
+list may be incomplete.
+
+| Reader | Reads | Relies on |
+|---|---|---|
+| replan_central `make_timeline.py` | `$SKA/data/dsn_summary/dsn_summary.yaml` (or `--dsn-comms-file`); with `--test-get-web`, the copy at `https://cxc.cfa.harvard.edu/mta/ASPECT/dsn_summary/dsn_summary.yaml` | `bot_date`, `eot_date`, `site`, `activity`; `station[4:6]`; `track_local[:9]`, `[:4]`, `[10:13]`, `[15:19]` |
+| acisops/acispy `load_review.py` (`get_updated_dsn_comms`) | `/data/acis/dsn_summary.dat` | Skips 2 header lines; last 4 whitespace-separated words of each line (BOT year and day, EOT year and day) |
+| sot/sot-shift-report `sot_shift.py` | `https://cxc.harvard.edu/mta/dsn_summary.dat` | 2 header lines; `line[0:3]` (support day), `line[9:13]` (support end), `line[0:72]` shown in the shift report |
+| acisops/RT_Web_Pages `acis-P3-fluence.pl` | `/export/acis-flight/UTILITIES/DSN_summary.dat` | First 3 whitespace-separated words (support window, BOT, EOT); lists the next 3 contacts in the fluence alert |
+| `read_summary.pl` (old example in the `dsn_summary` repository) | `/proj/rac/ops/ephem/dsn_summary.dmp` | `$VAR1` structure |
+
+No reader of `dsn_summary.xml` was found, and no production reader of
+`dsn_summary.dmp`.
+
+How the `.dat` copies get to the ACIS and MTA locations is not in any repository.
+Comments in `acis-P3-fluence.pl` record that the file was taken from
+`/proj/rac/ops/ephem/dsn_summary.dat`, then (2016) from `/home/mta/Snap/DSN.schedule`,
+then (2018) from `/export/acis-flight/UTILITIES/DSN_summary.dat`. The
+`/data/mta4/proj/rac/ops/ephem` output folder is therefore the likely source of these
+copies.
+
+## Differences from the Perl dsn_summary.pl
+
+- `.dat`, `.dmp` and `.xml` match the Perl output byte for byte.
+- `.yaml` has the same layout and values, but quotes values such as `'0035'` that
+  Perl left bare (see [`dsn_summary.yaml`](#dsn_summaryyaml)).
+- When BOT or EOT rolls over to the next day, the Perl code added 86402 s (a day
+  plus 2 s meant for leap seconds, which unix time does not count), giving dates
+  such as `2026:364:00:35:02.000`. This gives `2026:364:00:35:00.000`.
+- An empty schedule gives YAML that loads as `[]` (`make_timeline.py` loops over
+  it, so it must not load as `None`).
+- The local time zone is set by `--timezone` (default `America/New_York`) rather
+  than taken from the host.
+- The Perl `-test` option is replaced by `--allow-stale`; the outputs are not
+  printed.
+- Outputs are written to a temporary name and renamed into place.
+- It runs as a step of the `arc` task (every 10 minutes, right after the comm file
+  is fetched) rather than as its own hourly `dsn_summary` task.
+
+## Testing
+
+```bash
+pytest replan_central/tests/test_dsn_summary.py
+```
+
+The main tests run the whole command on a comm file rebuilt from production output
+of the Perl tool (December 2026) and check that `.dat`, `.dmp` and `.xml` match the
+Perl files byte for byte and that `.yaml` loads to the same values. Other tests cover
+the input rules, day and year rollover, the daylight-saving quirk, the character
+positions `make_timeline.py` relies on, the empty schedule, and the failure exit
+codes. If `perl` is installed, a test also checks that Perl can load the `.dmp`.

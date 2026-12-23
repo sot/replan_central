@@ -11,6 +11,11 @@ four formats to each output directory:
 ``dsn_summary.xml``    Perl ``Data::DumpXML`` layout
 =====================  ==================================================
 
+The full reference for the inputs, outputs, field meanings, file layouts and known
+readers of these files is ``docs/dsn_summary.md`` in the replan_central repository.
+Several tools in other teams parse ``dsn_summary.dat`` by character position, so
+check that document before changing any output.
+
 The .dat, .dmp and .xml outputs match the Perl tool's byte for byte so that
 existing readers keep working. The YAML has the same layout and values, but it
 quotes values that a standard YAML reader would otherwise not read as text: Perl
