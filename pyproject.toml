@@ -31,14 +31,20 @@ replan-central-get-goes-x = "replan_central.get_goes_x:main"
 replan-central-get-hrc = "replan_central.get_hrc:main"
 replan-central-get-solar-flare-png = "replan_central.get_solar_flare_png:main"
 replan-central-make-acis-fluence-dat = "replan_central.make_acis_fluence_dat:main"
+replan-central-dsn-summary = "replan_central.dsn_summary:main"
 replan-central-make-timeline = "replan_central.make_timeline:main"
 replan-central-plot-goes-x = "replan_central.plot_goes_x:main"
 replan-central-plot-hrc = "replan_central.plot_hrc:main"
 
 
 [tool.setuptools]
-packages = ["replan_central", "replan_central.utils", "replan_central.perl"]
+packages = [
+    "replan_central",
+    "replan_central.utils",
+    "replan_central.perl",
+    "replan_central.tests",
+]
 include-package-data = true
 
 [tool.setuptools.package-data]
-"replan_central" = ["task_schedule.cfg"]
+"replan_central" = ["task_schedule.cfg", "tests/data/**/*"]
