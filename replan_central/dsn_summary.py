@@ -467,7 +467,12 @@ def format_yaml(records: list[DsnRecord]) -> str:
 
     Keys are sorted. Non-ASCII characters are removed after formatting (typically the
     non-breaking space in the LGA field, which becomes ``''``), as the Perl code did.
+
+    With no records the output is ``--- []``, an explicit empty list, so that
+    ``yaml.safe_load`` gives ``[]`` rather than ``None``.
     """
+    if not records:
+        return "--- []\n"
     lines = ["--- #YAML:1.0"]
     for record in records:
         for index, field_name in enumerate(sorted(record)):

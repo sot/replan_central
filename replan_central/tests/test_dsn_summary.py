@@ -21,6 +21,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
+import yaml
 
 from replan_central.dsn_summary import (
     OUTPUT_FIELDS,
@@ -424,3 +425,116 @@ def test_main_requires_ska_without_options(monkeypatch):
     monkeypatch.delenv("SKA", raising=False)
     with pytest.raises(SystemExit):
         main([])
+
+
+# ---------------------------------------------------------------------------------
+# Edge cases
+# ---------------------------------------------------------------------------------
+
+COMM_HEADER = (
+    "Type Description\tTStart (GMT)\tTStop (GMT)\tDSN_COMM.bot\tDSN_COMM.eot\t"
+    "DSN_COMM.station\tDSN_COMM.config\tDSN_COMM.site\tDSN_COMM.sched_support_time\t"
+    "DSN_COMM.activity\tDSN_COMM.lga\tDSN_COMM.soe\n"
+    "13S\t21S\t21S\t4N\t4N\t6S\t4S\t9S\t13S\t14S\t1S\t1S\n"
+)
+
+
+def test_main_empty_schedule_writes_empty_list(tmp_path: Path):
+    """A comm file with no passes gives YAML that loads as an empty list.
+
+    make_timeline.py loops over the loaded YAML, so it must not be None.
+    """
+    comm_dir_path = tmp_path / "comm"
+    comm_dir_path.mkdir()
+    (comm_dir_path / COMM_2026_FILE_NAME).write_text(COMM_HEADER)
+    out_dir = tmp_path / "out"
+
+    exit_code = main(
+        [
+            "--comm-dir",
+            str(comm_dir_path),
+            "--out-dir",
+            str(out_dir),
+            "--date",
+            COMM_2026_CURRENT_DATE,
+        ]
+    )
+
+    assert exit_code == 0
+    yaml_text = (out_dir / "dsn_summary.yaml").read_text()
+    assert yaml_text == "--- []\n"
+    assert yaml.safe_load(yaml_text) == []
+    assert read_dsn_summary(out_dir / "dsn_summary.yaml") == []
+    assert (out_dir / "dsn_summary.dmp").read_text() == "$VAR1 = [];\n"
+    dat_lines = (out_dir / "dsn_summary.dat").read_text().splitlines()
+    assert len(dat_lines) == 2  # Header and dashes only
+    assert len(ElementTree.parse(out_dir / "dsn_summary.xml").getroot()) == 0
+
+
+@pytest.mark.parametrize(
+    ("support_start", "bot", "bot_date", "bot_year_day"),
+    [
+        # Rollover past the end of a normal year
+        ("2026:365:23:50:00.000", "0035", "2027:001:00:35:00.000", "2027   1.024"),
+        # Leap year: day 365 rolls to day 366, and day 366 to the next year
+        ("2024:365:23:50:00.000", "0010", "2024:366:00:10:00.000", "2024 366.007"),
+        ("2024:366:23:50:00.000", "0010", "2025:001:00:10:00.000", "2025   1.007"),
+    ],
+)
+def test_make_pass_record_year_end_rollover(support_start, bot, bot_date, bot_year_day):
+    row = make_row(support_start, bot=bot, eot="0200")
+    values = record_values(make_pass_record(row))
+    assert values["bot_date"] == bot_date
+    assert values["bot_year_day"] == bot_year_day
+
+
+def test_make_pass_record_daylight_saving_end():
+    """Known quirk, same as the Perl code: around the switch from EDT to EST, BOT
+    and EOT can show the same local time, and the zone is the one at BOT.
+
+    On 2026 Nov 1, 05:30 UTC is 01:30 EDT and 06:30 UTC is 01:30 EST.
+    """
+    row = make_row("2026:305:05:00:00.000", bot="0530", eot="0630")
+    values = record_values(make_pass_record(row))
+    assert values["track_local"] == "0130-0130 EDT, Sun  1 Nov"
+
+
+def make_timeline_slices(record: dict[str, dict[str, str]]) -> dict[str, str]:
+    """Slice the fields the way make_timeline.py does."""
+    track = record["track_local"]["value"]
+    return {
+        "bot_local": track[:4],
+        "tz": track[10:13],
+        "day_name": track[15:19],
+        "track_label": track[:9],
+        "station_number": record["station"]["value"][4:6],
+    }
+
+
+def test_track_local_positions_used_by_make_timeline(production_records):
+    """make_timeline.py slices track_local and station at fixed positions."""
+    rollover_row = make_row("2026:363:23:50:00.000", bot="0035", eot="0135")
+    records = [*production_records, make_pass_record(rollover_row)]
+    for record in records:
+        slices = make_timeline_slices(record)
+        assert slices["bot_local"].isdigit()
+        assert slices["tz"] in ("EST", "EDT")
+        assert slices["day_name"][:3] in (
+            "Mon",
+            "Tue",
+            "Wed",
+            "Thu",
+            "Fri",
+            "Sat",
+            "Sun",
+        )
+        assert slices["day_name"][3] == " "
+        assert slices["track_label"][4] == "-"
+        assert slices["track_label"].replace("-", "").isdigit()
+        assert slices["station_number"].isdigit()
+
+
+def test_read_comm_rows_header_only(tmp_path: Path):
+    rdb_path = tmp_path / "header_only.rdb"
+    rdb_path.write_text(COMM_HEADER)
+    assert read_comm_rows(rdb_path) == []
