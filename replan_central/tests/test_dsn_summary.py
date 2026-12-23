@@ -602,3 +602,57 @@ def test_docs_dat_column_positions_match_code():
         )
         position += width
     assert documented == computed
+
+
+# ---------------------------------------------------------------------------------
+# No upcoming comm
+# ---------------------------------------------------------------------------------
+
+
+def run_main_at(comm_dir: Path, out_dir: Path, date: str) -> int:
+    return main(
+        [
+            "--comm-dir",
+            str(comm_dir),
+            "--out-dir",
+            str(out_dir),
+            "--date",
+            date,
+            "--max-age",
+            "30",
+        ]
+    )
+
+
+def test_main_warns_when_no_upcoming_comm(
+    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """All passes are in the past: still write the files, but log a warning."""
+    out_dir = tmp_path / "out"
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_at(comm_dir, out_dir, "2027:010:00:00:00.000")
+    assert exit_code == 0
+    assert "WARNING" in caplog.text
+    assert "no upcoming DSN comm" in caplog.text
+    assert_outputs_match_expected(out_dir)
+
+
+def test_main_no_warning_with_upcoming_comm(
+    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_at(comm_dir, tmp_path / "out", COMM_2026_CURRENT_DATE)
+    assert exit_code == 0
+    assert "no upcoming DSN comm" not in caplog.text
+
+
+def test_main_warns_for_empty_schedule(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    comm_dir_path = tmp_path / "comm"
+    comm_dir_path.mkdir()
+    (comm_dir_path / COMM_2026_FILE_NAME).write_text(COMM_HEADER)
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_at(comm_dir_path, tmp_path / "out", COMM_2026_CURRENT_DATE)
+    assert exit_code == 0
+    assert "no upcoming DSN comm" in caplog.text

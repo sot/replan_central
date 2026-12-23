@@ -18,6 +18,7 @@ Code: `replan_central/dsn_summary.py`. Tests: `replan_central/tests/test_dsn_sum
 - [Fields](#fields)
 - [File formats](#file-formats)
 - [Readers](#readers)
+- [Monitoring](#monitoring)
 - [Differences from the Perl dsn_summary.pl](#differences-from-the-perl-dsn_summarypl)
 - [Testing](#testing)
 
@@ -66,6 +67,7 @@ both must be given.
 | Exit status | When | Logged |
 |---|---|---|
 | 0 | Summary written | `INFO Reading <comm file>`, `INFO Wrote <N> comm passes to <folders>` |
+| 0 | No pass has its BOT after now (empty or past-only schedule) | as above, plus `WARNING no upcoming DSN comm in <comm file>`; the files are still written |
 | 0 | Comm file too old, with `--allow-stale` | as above, plus `WARNING most recent comm iFOT file ... is too old ...` |
 | 1 | No comm file, comm file too old, or comm file can't be parsed | `ERROR <reason>`; nothing is written |
 | 1 | An output can't be written | `ERROR <reason>`; folders written before the failure keep their new files |
@@ -331,6 +333,28 @@ Comments in `acis-P3-fluence.pl` record that the file was taken from
 then (2018) from `/export/acis-flight/UTILITIES/DSN_summary.dat`. The
 `/data/mta4/proj/rac/ops/ephem` output folder is therefore the likely source of these
 copies.
+
+## Monitoring
+
+A missing upcoming DSN comm is reported once per cause, mostly through the hourly
+Ska job watch (`sot/jobwatch`, `skawatch_hourly --jobs=mta`), which emails
+aca@cfa.harvard.edu and mtadude@cfa.harvard.edu every hour while a check fails.
+
+| Cause | Detected by | Alert |
+|---|---|---|
+| iFOT returns no future passes (comm files fresh but empty or past-only) | Hourly job watch: `dsn_summary.yaml` has no pass with BOT in the future | Hourly email |
+| arc stops fetching iFOT (comm files stale) | This command's age check (exit 1); hourly job watch: comm file age | Immediate task alert, then hourly email |
+| This command stops running or can't write | Hourly job watch: `dsn_summary.yaml` older than about 1 hour | Hourly email |
+
+In addition:
+
+- This command logs `WARNING no upcoming DSN comm in <comm file>` when it writes a
+  schedule with no future pass, so `arc.log` shows when the gap started (the daily
+  06:00 log check also reports it).
+- `make_timeline.py` shows "N/A" for the next comm instead of failing, so the rest of
+  the timeline page keeps updating.
+- The daily job watch checks that `dsn_summary.dat` in both output folders is less
+  than a day old.
 
 ## Differences from the Perl dsn_summary.pl
 

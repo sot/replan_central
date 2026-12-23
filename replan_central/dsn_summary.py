@@ -654,6 +654,22 @@ def write_summary_files(records: list[DsnRecord], out_dirs: list[Path]) -> list[
     return written_paths
 
 
+def has_upcoming_comm(records: list[DsnRecord], current_unix_time: float) -> bool:
+    """Return True if any comm pass has its BOT after ``current_unix_time``.
+
+    Examples
+    --------
+    >>> records = [{"bot_time": {"label": "BOT time", "value": "1797794100"}}]
+    >>> has_upcoming_comm(records, 1797794000.0)
+    True
+    >>> has_upcoming_comm(records, 1797794100.0)
+    False
+    """
+    return any(
+        float(record["bot_time"]["value"]) > current_unix_time for record in records
+    )
+
+
 def make_dsn_summary(
     comm_dir: Path,
     out_dirs: list[Path],
@@ -697,6 +713,10 @@ def make_dsn_summary(
         len(records),
         ", ".join(str(out_dir) for out_dir in out_dirs),
     )
+    if not has_upcoming_comm(records, current_unix_time):
+        # Valid data (the files are still written), but worth noting: there should
+        # always be passes ahead. The hourly job watch alerts on this condition.
+        logger.warning("no upcoming DSN comm in %s", comm_file)
     return written_paths
 
 
