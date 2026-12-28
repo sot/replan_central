@@ -1,0 +1,314 @@
+[
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 0.0004331262316554785,
+  "energy": "1020-1860 keV",
+  "yaw_flip": 0,
+  "channel": "P1"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 6.501269922409847e-07,
+  "energy": "115000-143000 keV",
+  "yaw_flip": 0,
+  "channel": "P8C"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 2.8676260626525618e-05,
+  "energy": "11640-23270 keV",
+  "yaw_flip": 0,
+  "channel": "P5"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 2.3084871259015927e-07,
+  "energy": "160000-242000 keV",
+  "yaw_flip": 0,
+  "channel": "P9"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 0.00015160071779973805,
+  "energy": "1900-2300 keV",
+  "yaw_flip": 0,
+  "channel": "P2A"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 5.8875808463199064e-05,
+  "energy": "2310-3340 keV",
+  "yaw_flip": 0,
+  "channel": "P2B"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 1.3600952115666587e-06,
+  "energy": "25900-38100 keV",
+  "yaw_flip": 0,
+  "channel": "P6"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 1.2412778005455039e-07,
+  "energy": "276000-404000 keV",
+  "yaw_flip": 0,
+  "channel": "P10"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 1.0828617632796522e-05,
+  "energy": "3400-6480 keV",
+  "yaw_flip": 0,
+  "channel": "P3"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 9.260025990442955e-07,
+  "energy": "40300-73400 keV",
+  "yaw_flip": 0,
+  "channel": "P7"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 1.1752105820050929e-05,
+  "energy": "5840-11000 keV",
+  "yaw_flip": 0,
+  "channel": "P4"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 2.2682770861592871e-07,
+  "energy": "83700-98500 keV",
+  "yaw_flip": 0,
+  "channel": "P8A"
+ },
+ {
+  "time_tag": "2026-12-23T13:20:00Z",
+  "satellite": 18,
+  "flux": 1.897928541438887e-06,
+  "energy": "99900-118000 keV",
+  "yaw_flip": 0,
+  "channel": "P8B"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 0.0006496873102150857,
+  "energy": "1020-1860 keV",
+  "yaw_flip": 0,
+  "channel": "P1"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 5.20106823387323e-07,
+  "energy": "115000-143000 keV",
+  "yaw_flip": 0,
+  "channel": "P8C"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 1.911744402605109e-05,
+  "energy": "11640-23270 keV",
+  "yaw_flip": 0,
+  "channel": "P5"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 1.8467922302534134e-07,
+  "energy": "160000-242000 keV",
+  "yaw_flip": 0,
+  "channel": "P9"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 7.57964444346726e-05,
+  "energy": "1900-2300 keV",
+  "yaw_flip": 0,
+  "channel": "P2A"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 8.830759907141328e-05,
+  "energy": "2310-3340 keV",
+  "yaw_flip": 0,
+  "channel": "P2B"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 1.3601055570688914e-06,
+  "energy": "25900-38100 keV",
+  "yaw_flip": 0,
+  "channel": "P6"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 8.27522157464955e-08,
+  "energy": "276000-404000 keV",
+  "yaw_flip": 0,
+  "channel": "P10"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 0.0,
+  "energy": "3400-6480 keV",
+  "yaw_flip": 0,
+  "channel": "P3"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 2.3149831918090058e-07,
+  "energy": "40300-73400 keV",
+  "yaw_flip": 0,
+  "channel": "P7"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 0.0,
+  "energy": "5840-11000 keV",
+  "yaw_flip": 0,
+  "channel": "P4"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 3.4024225215034676e-07,
+  "energy": "83700-98500 keV",
+  "yaw_flip": 0,
+  "channel": "P8A"
+ },
+ {
+  "time_tag": "2026-12-23T13:25:00Z",
+  "satellite": 18,
+  "flux": 7.991258712536364e-07,
+  "energy": "99900-118000 keV",
+  "yaw_flip": 0,
+  "channel": "P8B"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 0.0005053755594417453,
+  "energy": "1020-1860 keV",
+  "yaw_flip": 0,
+  "channel": "P1"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 2.60050342149043e-07,
+  "energy": "115000-143000 keV",
+  "yaw_flip": 0,
+  "channel": "P8C"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 1.1950470252486411e-05,
+  "energy": "11640-23270 keV",
+  "yaw_flip": 0,
+  "channel": "P5"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 2.3084871259015927e-07,
+  "energy": "160000-242000 keV",
+  "yaw_flip": 0,
+  "channel": "P9"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 7.580591045552865e-05,
+  "energy": "1900-2300 keV",
+  "yaw_flip": 0,
+  "channel": "P2A"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 2.9439304853440262e-05,
+  "energy": "2310-3340 keV",
+  "yaw_flip": 0,
+  "channel": "P2B"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 6.800549385843624e-07,
+  "energy": "25900-38100 keV",
+  "yaw_flip": 0,
+  "channel": "P6"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 1.2412795058480697e-07,
+  "energy": "276000-404000 keV",
+  "yaw_flip": 0,
+  "channel": "P10"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 2.165909972973168e-05,
+  "energy": "3400-6480 keV",
+  "yaw_flip": 0,
+  "channel": "P3"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 4.629953593848768e-07,
+  "energy": "40300-73400 keV",
+  "yaw_flip": 0,
+  "channel": "P7"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 1.7629545254749246e-05,
+  "energy": "5840-11000 keV",
+  "yaw_flip": 0,
+  "channel": "P4"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 1.1341471406467463e-07,
+  "energy": "83700-98500 keV",
+  "yaw_flip": 0,
+  "channel": "P8A"
+ },
+ {
+  "time_tag": "2026-12-23T13:30:00Z",
+  "satellite": 18,
+  "flux": 8.990174933387607e-07,
+  "energy": "99900-118000 keV",
+  "yaw_flip": 0,
+  "channel": "P8B"
+ }
+]
