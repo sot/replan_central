@@ -4,6 +4,7 @@
 (https://cxc.cfa.harvard.edu/acis/Fluence/current.dat) from 2026-12-23.
 """
 
+import doctest
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -108,7 +109,7 @@ def make_state(
     simpos: int = 75000,
     hetg: str = "RETR",
     letg: str = "RETR",
-) -> dict:
+) -> dict[str, float | str]:
     return {
         "tstart": tstart,
         "tstop": tstop,
@@ -226,7 +227,7 @@ def test_get_comms_avail_for_humans_empty() -> None:
     assert "Track time (local)" in humans.colnames
 
 
-def make_dsn_summary_record() -> dict:
+def make_dsn_summary_record() -> dict[str, dict[str, str]]:
     """One record as read from dsn_summary.yaml (only the fields used)."""
     return {
         "activity": {"label": "Activity", "value": "TKG PASS"},
@@ -275,8 +276,22 @@ def test_format_next_comm_none() -> None:
         ),
     ],
 )
-def test_get_comms(tmp_path: Path, file_text: str, expected: list) -> None:
+def test_get_comms(
+    tmp_path: Path, file_text: str, expected: list[dict[str, dict[str, str]]]
+) -> None:
     """get_comms always returns a list, so drawing never loops over None."""
     dsn_comms_path = tmp_path / "dsn_summary.yaml"
     dsn_comms_path.write_text(file_text)
     assert make_timeline.get_comms(dsn_comms_path) == expected
+
+
+def test_get_fmt_dt_docstring_examples() -> None:
+    """The examples in the get_fmt_dt docstring run and give the output shown."""
+    runner = doctest.DocTestRunner()
+    for example_test in doctest.DocTestFinder().find(
+        make_timeline.get_fmt_dt, globs={"get_fmt_dt": make_timeline.get_fmt_dt}
+    ):
+        runner.run(example_test)
+    results = runner.summarize(verbose=False)
+    assert results.attempted > 0
+    assert results.failed == 0
