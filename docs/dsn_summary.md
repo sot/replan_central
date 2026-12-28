@@ -20,6 +20,7 @@ Code: `replan_central/dsn_summary.py`. Tests: `replan_central/tests/test_dsn_sum
 - [Readers](#readers)
 - [Monitoring](#monitoring)
 - [Differences from the Perl dsn_summary.pl](#differences-from-the-perl-dsn_summarypl)
+- [Cutover from the Perl task](#cutover-from-the-perl-task)
 - [Testing](#testing)
 
 ## Running it
@@ -412,6 +413,43 @@ In addition:
   printed.
 - It runs as a step of the `arc` task (every 10 minutes, right after the comm file
   is fetched) rather than as its own hourly `dsn_summary` task.
+
+## Cutover from the Perl task
+
+Steps for replacing the Perl `dsn_summary` task (its own `task_schedule.cfg`, running
+`dsn_summary.pl` hourly) with this command in the replan_central `arc` task.
+
+### Before
+
+1. Check that the flight Ska3 environment has Python 3.12 or later:
+   `python -c "import sys; print(sys.version)"`.
+2. Check that `$SKA/data/dsn_summary` under Ska3 is the folder that
+   <https://cxc.cfa.harvard.edu/mta/ASPECT/dsn_summary/> is published from, and the
+   one the daily job watch checks (`/proj/sot/ska/data/dsn_summary/dsn_summary.dat`).
+3. Check that the account running the `arc` task can write the existing files in
+   `/data/mta4/proj/rac/ops/ephem` (`ls -l /data/mta4/proj/rac/ops/ephem/dsn_summary.*`).
+
+### Switch
+
+4. Install the replan_central release that includes `replan-central-dsn-summary`, and
+   restart the `arc` task_schedule so it picks up the new `task_schedule.cfg`.
+5. **At the same time, stop the Perl `dsn_summary` task.** If both run, they write
+   the same files with slightly different values (rollover times differ by 2 s, and
+   the YAML quoting differs).
+
+### After
+
+6. Merge the `sot/jobwatch` change that adds the hourly DSN checks and removes the
+   daily check on the Perl task's `dsn_summary_master` log, which stops updating once
+   that task is stopped.
+7. Confirm that the hourly job watch passes, and that the downstream copies still
+   update: the shift report, the ACIS copies and the web page (see [Readers](#readers)).
+
+### Rollback
+
+Restart the Perl `dsn_summary` task and remove the `exec 10 : replan-central-dsn-summary`
+line from `task_schedule.cfg`. The outputs are the same apart from the YAML quoting,
+so readers don't depend on which tool wrote them.
 
 ## Testing
 
