@@ -463,8 +463,9 @@ def test_main_no_comm_files_fails(tmp_path: Path, caplog):
 
 def test_main_requires_ska_without_options(monkeypatch):
     monkeypatch.delenv("SKA", raising=False)
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exit_info:
         main([])
+    assert exit_info.value.code == 2
 
 
 # ---------------------------------------------------------------------------------
@@ -821,3 +822,46 @@ def test_main_has_no_timezone_option(comm_dir: Path, tmp_path: Path) -> None:
             ]
         )
     assert exit_info.value.code == 2
+
+
+def test_main_output_folder_not_writable_fails(
+    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An output folder that can't be created or written gives exit 1 and an ERROR."""
+    blocking_file = tmp_path / "not_a_folder"
+    blocking_file.write_text("a file where the output folder should be\n")
+    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
+        exit_code = run_main_at(comm_dir, blocking_file, COMM_2026_CURRENT_DATE)
+    assert exit_code == 1
+    assert "ERROR" in caplog.text
+    assert str(blocking_file) in caplog.text
+
+
+def test_main_failed_run_leaves_previous_outputs_untouched(
+    comm_dir: Path, tmp_path: Path
+) -> None:
+    """A run that fails before writing (here: stale comm file) changes nothing."""
+    out_dir = tmp_path / "out"
+    assert run_main_at(comm_dir, out_dir, COMM_2026_CURRENT_DATE) == 0
+    before = {
+        path.name: (path.read_bytes(), path.stat().st_mtime_ns)
+        for path in out_dir.iterdir()
+    }
+
+    stale_exit_code = main(
+        [
+            "--comm-dir",
+            str(comm_dir),
+            "--out-dir",
+            str(out_dir),
+            "--date",
+            "2026:359:00:00:00.000",
+        ]
+    )
+
+    assert stale_exit_code == 1
+    after = {
+        path.name: (path.read_bytes(), path.stat().st_mtime_ns)
+        for path in out_dir.iterdir()
+    }
+    assert after == before
