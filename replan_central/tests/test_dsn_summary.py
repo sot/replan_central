@@ -16,6 +16,7 @@ The files are stored without colons in their names and copied to a temporary
 directory with the arc-style ``YYYY:DOY:HH:MM:SS.sss.rdb`` names as needed.
 """
 
+import doctest
 import logging
 import re
 import shutil
@@ -26,17 +27,16 @@ from xml.etree import ElementTree
 import pytest
 import yaml
 
+from replan_central import dsn_summary
 from replan_central.dsn_summary import (
     OUTPUT_FIELDS,
     OUTPUT_FORMATTERS,
     DsnRecord,
     StaleCommFileError,
     check_comm_file_age,
-    comm_file_unix_time,
+    column_width,
     escape_non_printable,
     find_latest_comm_file,
-    format_perl_dump,
-    format_xml,
     format_yaml,
     main,
     make_pass_record,
@@ -50,14 +50,48 @@ EXTENSIONS = ["dat", "yaml", "dmp", "xml"]
 # Outputs that match the Perl output byte for byte (YAML is compared by value)
 EXACT_MATCH_EXTENSIONS = ["dat", "dmp", "xml"]
 
-# Arc-style file name for comm_2026_357.rdb, and a "current" time 30 minutes later.
+# Arc-style file name for comm_2026_357.rdb, a "current" time 30 minutes later, and
+# a time when that file is more than a day old.
 COMM_2026_FILE_NAME = "2026:357:12:00:00.000.rdb"
 COMM_2026_CURRENT_DATE = "2026:357:12:30:00.000"
+COMM_2026_STALE_DATE = "2026:359:00:00:00.000"
+
+COMM_HEADER = (
+    "Type Description\tTStart (GMT)\tTStop (GMT)\tDSN_COMM.bot\tDSN_COMM.eot\t"
+    "DSN_COMM.station\tDSN_COMM.config\tDSN_COMM.site\tDSN_COMM.sched_support_time\t"
+    "DSN_COMM.activity\tDSN_COMM.lga\tDSN_COMM.soe\n"
+    "13S\t21S\t21S\t4N\t4N\t6S\t4S\t9S\t13S\t14S\t1S\t1S\n"
+)
 
 
 def read_expected(extension: str) -> str:
     """Read an expected output file as text (the files are Latin-1 encoded)."""
     return (EXPECTED_DIR / f"dsn_summary.{extension}").read_bytes().decode("latin-1")
+
+
+def load_perl_yaml_values() -> list:
+    """Load the Perl-written YAML with every value as the string Perl meant."""
+    return yaml.load(read_expected("yaml"), Loader=yaml.BaseLoader)
+
+
+def run_main(
+    comm_dir_path: Path,
+    out_dir: Path | str,
+    *extra_args: str,
+    date: str = COMM_2026_CURRENT_DATE,
+) -> int:
+    """Run the command on a comm folder and output folder, at ``date``."""
+    return main(
+        [
+            "--comm-dir",
+            str(comm_dir_path),
+            "--out-dir",
+            str(out_dir),
+            "--date",
+            date,
+            *extra_args,
+        ]
+    )
 
 
 @pytest.fixture
@@ -72,9 +106,23 @@ def comm_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture(scope="module")
-def production_records() -> list[dict[str, dict[str, str]]]:
+def production_records() -> list[DsnRecord]:
     rows = read_comm_rows(TEST_DATA_DIR / "comm_2026_357.rdb")
     return [make_pass_record(row.values) for row in rows]
+
+
+@pytest.fixture
+def dsn_log(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """Captured log of replan_central.dsn_summary, from INFO up."""
+    caplog.set_level(logging.INFO, logger="replan_central.dsn_summary")
+    return caplog
+
+
+def test_docstring_examples() -> None:
+    """The examples in the dsn_summary docstrings run and give the output shown."""
+    results = doctest.testmod(dsn_summary)
+    assert results.attempted > 0
+    assert results.failed == 0
 
 
 # ---------------------------------------------------------------------------------
@@ -97,11 +145,6 @@ def test_find_latest_comm_file_picks_latest_name(tmp_path: Path) -> None:
 def test_find_latest_comm_file_raises_when_none(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="no iFOT comm events files"):
         find_latest_comm_file(tmp_path)
-
-
-def test_comm_file_unix_time() -> None:
-    path = Path("/any/dir/2024:174:19:50:00.000.rdb")
-    assert comm_file_unix_time(path) == 1719085800.0
 
 
 def test_check_comm_file_age_ok() -> None:
@@ -155,6 +198,19 @@ def test_read_comm_rows_strips_ascii_whitespace_and_skips_comments(
     assert rows[0].text == "  2024:174:18:50:00.000 \t0300\t"
 
 
+def test_read_comm_rows_splits_only_on_newline(tmp_path: Path) -> None:
+    """Latin-1 control characters such as \\x85 must not split a row (as in Perl)."""
+    rdb_path = tmp_path / "test.rdb"
+    rdb_path.write_bytes(
+        b"TStart (GMT)\tDSN_COMM.activity\r\n"
+        b"21S\t14S\r\n"
+        b"2024:174:18:50:00.000\tTKG\x85PASS\x0c\r\n"
+    )
+    rows = read_comm_rows(rdb_path)
+    assert len(rows) == 1
+    assert rows[0].values["DSN_COMM.activity"] == "TKG\x85PASS"
+
+
 # ---------------------------------------------------------------------------------
 # Making records
 # ---------------------------------------------------------------------------------
@@ -178,7 +234,7 @@ def make_row(
     }
 
 
-def record_values(record: dict[str, dict[str, str]]) -> dict[str, str]:
+def record_values(record: DsnRecord) -> dict[str, str]:
     return {field: entry["value"] for field, entry in record.items()}
 
 
@@ -218,6 +274,36 @@ def test_make_pass_record_rolls_over_to_next_day() -> None:
     assert values["track_local"] == "1935-2035 EST, Tue 29 Dec"
 
 
+@pytest.mark.parametrize(
+    ("support_start", "bot", "bot_date", "bot_year_day"),
+    [
+        # Rollover past the end of a normal year
+        ("2026:365:23:50:00.000", "0035", "2027:001:00:35:00.000", "2027   1.024"),
+        # Leap year: day 365 rolls to day 366, and day 366 to the next year
+        ("2024:365:23:50:00.000", "0010", "2024:366:00:10:00.000", "2024 366.007"),
+        ("2024:366:23:50:00.000", "0010", "2025:001:00:10:00.000", "2025   1.007"),
+    ],
+)
+def test_make_pass_record_year_end_rollover(
+    support_start: str, bot: str, bot_date: str, bot_year_day: str
+) -> None:
+    row = make_row(support_start, bot=bot, eot="0200")
+    values = record_values(make_pass_record(row))
+    assert values["bot_date"] == bot_date
+    assert values["bot_year_day"] == bot_year_day
+
+
+def test_make_pass_record_daylight_saving_end() -> None:
+    """Known quirk, same as the Perl code: around the switch from EDT to EST, BOT
+    and EOT can show the same local time, and the zone is the one at BOT.
+
+    On 2026 Nov 1, 05:30 UTC is 01:30 EDT and 06:30 UTC is 01:30 EST.
+    """
+    row = make_row("2026:305:05:00:00.000", bot="0530", eot="0630")
+    values = record_values(make_pass_record(row))
+    assert values["track_local"] == "0130-0130 EDT, Sun  1 Nov"
+
+
 def test_make_pass_record_zero_pads_bot_eot() -> None:
     row = make_row("2024:175:02:00:00.000", bot="300", eot="400")
     values = record_values(make_pass_record(row))
@@ -245,14 +331,25 @@ def test_make_pass_record_bad_bot_raises() -> None:
         make_pass_record(row)
 
 
+def test_track_local_positions_used_by_make_timeline(
+    production_records: list[DsnRecord],
+) -> None:
+    """make_timeline.py slices track_local and station at fixed positions."""
+    rollover_row = make_row("2026:363:23:50:00.000", bot="0035", eot="0135")
+    for record in [*production_records, make_pass_record(rollover_row)]:
+        track = record["track_local"]["value"]
+        assert track[:4].isdigit()  # BOT local HHMM
+        assert track[10:13] in ("EST", "EDT")
+        assert track[15:18] in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        assert track[18] == " "
+        assert track[4] == "-"
+        assert track[:9].replace("-", "").isdigit()  # HHMM-HHMM label
+        assert record["station"]["value"][4:6].isdigit()
+
+
 # ---------------------------------------------------------------------------------
 # Output formats
 # ---------------------------------------------------------------------------------
-
-
-def load_perl_yaml_values() -> list:
-    """Load the Perl-written YAML with every value as the string Perl meant."""
-    return yaml.load(read_expected("yaml"), Loader=yaml.BaseLoader)
 
 
 @pytest.mark.parametrize("extension", EXACT_MATCH_EXTENSIONS)
@@ -331,24 +428,16 @@ def test_read_dsn_summary_keeps_strings(tmp_path: Path) -> None:
     }
 
 
-def test_xml_is_well_formed(production_records: list[DsnRecord]) -> None:
-    root = ElementTree.fromstring(format_xml(production_records).encode("ascii"))
-    assert len(root) == 26
-
-
 @pytest.mark.skipif(shutil.which("perl") is None, reason="perl not available")
-def test_perl_dump_evaluates_in_perl(
-    production_records: list[DsnRecord], tmp_path: Path
-) -> None:
+def test_perl_dump_evaluates_in_perl(comm_dir: Path, tmp_path: Path) -> None:
     """The .dmp file can still be read the way Perl readers read it."""
-    dump_path = tmp_path / "dsn_summary.dmp"
-    dump_path.write_bytes(format_perl_dump(production_records).encode("latin-1"))
+    assert run_main(comm_dir, tmp_path) == 0
     perl_code = (
         "local $/; open(my $fh, $ARGV[0]) or die $!; my $VAR1; eval <$fh>; die $@ if $@;"
         " print scalar(@$VAR1), ' ', $VAR1->[0]{station}{value};"
     )
     completed = subprocess.run(
-        ["perl", "-e", perl_code, str(dump_path)],
+        ["perl", "-e", perl_code, str(tmp_path / "dsn_summary.dmp")],
         capture_output=True,
         text=True,
         check=True,
@@ -369,46 +458,25 @@ def assert_outputs_match_expected(out_dir: Path) -> None:
         assert output_text == read_expected(extension), extension
     yaml_text = (out_dir / "dsn_summary.yaml").read_text(encoding="ascii")
     assert yaml.safe_load(yaml_text) == load_perl_yaml_values()
-    # No temporary files are left behind.
+    # Only the four output files are written
     assert sorted(path.name for path in out_dir.iterdir()) == sorted(
         f"dsn_summary.{extension}" for extension in EXTENSIONS
     )
 
 
 def test_main_writes_all_outputs_to_each_out_dir(
-    comm_dir: Path, tmp_path: Path
+    comm_dir: Path, tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
     out_dirs = [tmp_path / "out1", tmp_path / "nested" / "out2"]
-    exit_code = main(
-        [
-            "--comm-dir",
-            str(comm_dir),
-            "--out-dir",
-            str(out_dirs[0]),
-            "--out-dir",
-            str(out_dirs[1]),
-            "--date",
-            COMM_2026_CURRENT_DATE,
-        ]
-    )
-    assert exit_code == 0
+    assert run_main(comm_dir, out_dirs[0], "--out-dir", str(out_dirs[1])) == 0
     for out_dir in out_dirs:
         assert_outputs_match_expected(out_dir)
+    assert "no upcoming DSN comm" not in dsn_log.text
 
 
 def test_main_accepts_colon_separated_out_dirs(comm_dir: Path, tmp_path: Path) -> None:
     out_dirs = [tmp_path / "out1", tmp_path / "out2"]
-    exit_code = main(
-        [
-            "--comm-dir",
-            str(comm_dir),
-            "--out-dir",
-            f"{out_dirs[0]}:{out_dirs[1]}",
-            "--date",
-            COMM_2026_CURRENT_DATE,
-        ]
-    )
-    assert exit_code == 0
+    assert run_main(comm_dir, f"{out_dirs[0]}:{out_dirs[1]}") == 0
     for out_dir in out_dirs:
         assert_outputs_match_expected(out_dir)
 
@@ -426,56 +494,29 @@ def test_main_uses_ska_defaults(
 
 
 def test_main_stale_file_fails(
-    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    comm_dir: Path, tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
     out_dir = tmp_path / "out"
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = main(
-            [
-                "--comm-dir",
-                str(comm_dir),
-                "--out-dir",
-                str(out_dir),
-                "--date",
-                "2026:359:00:00:00.000",
-            ]
-        )
-    assert exit_code == 1
-    assert "ERROR" in caplog.text
-    assert "too old" in caplog.text
+    assert run_main(comm_dir, out_dir, date=COMM_2026_STALE_DATE) == 1
+    assert "ERROR" in dsn_log.text
+    assert "too old" in dsn_log.text
     assert not out_dir.exists()
 
 
 def test_main_allow_stale_writes_outputs(
-    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    comm_dir: Path, tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
     out_dir = tmp_path / "out"
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = main(
-            [
-                "--comm-dir",
-                str(comm_dir),
-                "--out-dir",
-                str(out_dir),
-                "--date",
-                "2026:359:00:00:00.000",
-                "--allow-stale",
-            ]
-        )
-    assert exit_code == 0
-    assert "too old" in caplog.text
+    assert run_main(comm_dir, out_dir, "--allow-stale", date=COMM_2026_STALE_DATE) == 0
+    assert "too old" in dsn_log.text
     assert_outputs_match_expected(out_dir)
 
 
 def test_main_no_comm_files_fails(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = main(
-            ["--comm-dir", str(tmp_path), "--out-dir", str(tmp_path / "out")]
-        )
-    assert exit_code == 1
-    assert "no iFOT comm events files" in caplog.text
+    assert run_main(tmp_path, tmp_path / "out") == 1
+    assert "no iFOT comm events files" in dsn_log.text
 
 
 def test_main_requires_ska_without_options(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -485,40 +526,40 @@ def test_main_requires_ska_without_options(monkeypatch: pytest.MonkeyPatch) -> N
     assert exit_info.value.code == 2
 
 
-# ---------------------------------------------------------------------------------
-# Edge cases
-# ---------------------------------------------------------------------------------
-
-COMM_HEADER = (
-    "Type Description\tTStart (GMT)\tTStop (GMT)\tDSN_COMM.bot\tDSN_COMM.eot\t"
-    "DSN_COMM.station\tDSN_COMM.config\tDSN_COMM.site\tDSN_COMM.sched_support_time\t"
-    "DSN_COMM.activity\tDSN_COMM.lga\tDSN_COMM.soe\n"
-    "13S\t21S\t21S\t4N\t4N\t6S\t4S\t9S\t13S\t14S\t1S\t1S\n"
-)
+def test_main_has_no_timezone_option(comm_dir: Path, tmp_path: Path) -> None:
+    """The local time zone is fixed (US Eastern), as in the Perl; it is not an option."""
+    with pytest.raises(SystemExit) as exit_info:
+        run_main(comm_dir, tmp_path / "out", "--timezone", "UTC")
+    assert exit_info.value.code == 2
 
 
-def test_main_empty_schedule_writes_empty_list(tmp_path: Path) -> None:
-    """A comm file with no passes gives YAML that loads as an empty list.
+def test_main_warns_when_no_upcoming_comm(
+    comm_dir: Path, tmp_path: Path, dsn_log: pytest.LogCaptureFixture
+) -> None:
+    """All passes are in the past: still write the files, but log a warning."""
+    out_dir = tmp_path / "out"
+    exit_code = run_main(
+        comm_dir, out_dir, "--max-age", "30", date="2027:010:00:00:00.000"
+    )
+    assert exit_code == 0
+    assert "WARNING" in dsn_log.text
+    assert "no upcoming DSN comm" in dsn_log.text
+    assert_outputs_match_expected(out_dir)
 
-    make_timeline.py loops over the loaded YAML, so it must not be None.
+
+def test_main_empty_schedule(tmp_path: Path, dsn_log: pytest.LogCaptureFixture) -> None:
+    """A comm file with no passes writes empty outputs and warns.
+
+    The YAML must load as an empty list, not None: make_timeline.py loops over it.
     """
     comm_dir_path = tmp_path / "comm"
     comm_dir_path.mkdir()
     (comm_dir_path / COMM_2026_FILE_NAME).write_text(COMM_HEADER)
     out_dir = tmp_path / "out"
 
-    exit_code = main(
-        [
-            "--comm-dir",
-            str(comm_dir_path),
-            "--out-dir",
-            str(out_dir),
-            "--date",
-            COMM_2026_CURRENT_DATE,
-        ]
-    )
+    assert run_main(comm_dir_path, out_dir) == 0
 
-    assert exit_code == 0
+    assert "no upcoming DSN comm" in dsn_log.text
     yaml_text = (out_dir / "dsn_summary.yaml").read_text()
     assert yaml_text == "--- #YAML:1.0\n[]\n"
     assert yaml.safe_load(yaml_text) == []
@@ -529,167 +570,16 @@ def test_main_empty_schedule_writes_empty_list(tmp_path: Path) -> None:
     assert len(ElementTree.parse(out_dir / "dsn_summary.xml").getroot()) == 0
 
 
-@pytest.mark.parametrize(
-    ("support_start", "bot", "bot_date", "bot_year_day"),
-    [
-        # Rollover past the end of a normal year
-        ("2026:365:23:50:00.000", "0035", "2027:001:00:35:00.000", "2027   1.024"),
-        # Leap year: day 365 rolls to day 366, and day 366 to the next year
-        ("2024:365:23:50:00.000", "0010", "2024:366:00:10:00.000", "2024 366.007"),
-        ("2024:366:23:50:00.000", "0010", "2025:001:00:10:00.000", "2025   1.007"),
-    ],
-)
-def test_make_pass_record_year_end_rollover(
-    support_start: str, bot: str, bot_date: str, bot_year_day: str
-) -> None:
-    row = make_row(support_start, bot=bot, eot="0200")
-    values = record_values(make_pass_record(row))
-    assert values["bot_date"] == bot_date
-    assert values["bot_year_day"] == bot_year_day
-
-
-def test_make_pass_record_daylight_saving_end() -> None:
-    """Known quirk, same as the Perl code: around the switch from EDT to EST, BOT
-    and EOT can show the same local time, and the zone is the one at BOT.
-
-    On 2026 Nov 1, 05:30 UTC is 01:30 EDT and 06:30 UTC is 01:30 EST.
-    """
-    row = make_row("2026:305:05:00:00.000", bot="0530", eot="0630")
-    values = record_values(make_pass_record(row))
-    assert values["track_local"] == "0130-0130 EDT, Sun  1 Nov"
-
-
-def make_timeline_slices(record: dict[str, dict[str, str]]) -> dict[str, str]:
-    """Slice the fields the way make_timeline.py does."""
-    track = record["track_local"]["value"]
-    return {
-        "bot_local": track[:4],
-        "tz": track[10:13],
-        "day_name": track[15:19],
-        "track_label": track[:9],
-        "station_number": record["station"]["value"][4:6],
-    }
-
-
-def test_track_local_positions_used_by_make_timeline(
-    production_records: list[DsnRecord],
-) -> None:
-    """make_timeline.py slices track_local and station at fixed positions."""
-    rollover_row = make_row("2026:363:23:50:00.000", bot="0035", eot="0135")
-    records = [*production_records, make_pass_record(rollover_row)]
-    for record in records:
-        slices = make_timeline_slices(record)
-        assert slices["bot_local"].isdigit()
-        assert slices["tz"] in ("EST", "EDT")
-        assert slices["day_name"][:3] in (
-            "Mon",
-            "Tue",
-            "Wed",
-            "Thu",
-            "Fri",
-            "Sat",
-            "Sun",
-        )
-        assert slices["day_name"][3] == " "
-        assert slices["track_label"][4] == "-"
-        assert slices["track_label"].replace("-", "").isdigit()
-        assert slices["station_number"].isdigit()
-
-
-def test_read_comm_rows_header_only(tmp_path: Path) -> None:
-    rdb_path = tmp_path / "header_only.rdb"
-    rdb_path.write_text(COMM_HEADER)
-    assert read_comm_rows(rdb_path) == []
-
-
-# ---------------------------------------------------------------------------------
-# Documentation
-# ---------------------------------------------------------------------------------
-
-DOCS_PATH = Path(__file__).parents[2] / "docs" / "dsn_summary.md"
-
-
-@pytest.mark.skipif(not DOCS_PATH.exists(), reason="needs a source checkout with docs/")
-def test_docs_dat_column_positions_match_code() -> None:
-    """docs/dsn_summary.md documents the .dat column positions other teams rely on."""
-    documented = dict(
-        re.findall(
-            r"^\| ([A-Za-z() ]+?) \| `\[(\d+:\d+)\]` \|$", DOCS_PATH.read_text(), re.M
-        )
-    )
-    computed = {}
-    position = 0
-    for output_field in OUTPUT_FIELDS:
-        if not output_field.in_text_table:
-            continue
-        width = len(output_field.table_format % "") + 1
-        leading_space = 1 if output_field.table_format.startswith(" ") else 0
-        computed[output_field.label] = (
-            f"{position + leading_space}:{position + width - 1}"
-        )
-        position += width
-    assert documented == computed
-
-
-# ---------------------------------------------------------------------------------
-# No upcoming comm
-# ---------------------------------------------------------------------------------
-
-
-def run_main_at(comm_dir: Path, out_dir: Path, date: str) -> int:
-    return main(
-        [
-            "--comm-dir",
-            str(comm_dir),
-            "--out-dir",
-            str(out_dir),
-            "--date",
-            date,
-            "--max-age",
-            "30",
-        ]
-    )
-
-
-def test_main_warns_when_no_upcoming_comm(
-    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """All passes are in the past: still write the files, but log a warning."""
-    out_dir = tmp_path / "out"
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_at(comm_dir, out_dir, "2027:010:00:00:00.000")
-    assert exit_code == 0
-    assert "WARNING" in caplog.text
-    assert "no upcoming DSN comm" in caplog.text
-    assert_outputs_match_expected(out_dir)
-
-
-def test_main_no_warning_with_upcoming_comm(
-    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_at(comm_dir, tmp_path / "out", COMM_2026_CURRENT_DATE)
-    assert exit_code == 0
-    assert "no upcoming DSN comm" not in caplog.text
-
-
-def test_main_warns_for_empty_schedule(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    comm_dir_path = tmp_path / "comm"
-    comm_dir_path.mkdir()
-    (comm_dir_path / COMM_2026_FILE_NAME).write_text(COMM_HEADER)
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_at(comm_dir_path, tmp_path / "out", COMM_2026_CURRENT_DATE)
-    assert exit_code == 0
-    assert "no upcoming DSN comm" in caplog.text
-
-
 # ---------------------------------------------------------------------------------
 # Bad rows
 # ---------------------------------------------------------------------------------
 
 BAD_ROW_LINE_NUMBER = 7  # The 5th pass in comm_2026_357.rdb (DSS-36, 2026:356)
+
+
+def original_line(line_number: int) -> str:
+    text = (TEST_DATA_DIR / "comm_2026_357.rdb").read_bytes().decode("latin-1")
+    return text.split("\n")[line_number - 1]
 
 
 def make_comm_dir_with_line(tmp_path: Path, line_number: int, new_line: str) -> Path:
@@ -705,43 +595,23 @@ def make_comm_dir_with_line(tmp_path: Path, line_number: int, new_line: str) -> 
     return comm_dir_path
 
 
-def original_line(line_number: int) -> str:
-    text = (TEST_DATA_DIR / "comm_2026_357.rdb").read_bytes().decode("latin-1")
-    return text.split("\n")[line_number - 1]
-
-
-def run_main_on(comm_dir_path: Path, out_dir: Path) -> int:
-    return main(
-        [
-            "--comm-dir",
-            str(comm_dir_path),
-            "--out-dir",
-            str(out_dir),
-            "--date",
-            COMM_2026_CURRENT_DATE,
-        ]
-    )
-
-
 def test_main_skips_bad_row_writes_rest_and_fails(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
     bad_line = original_line(BAD_ROW_LINE_NUMBER).replace("\t0320\t", "\tXX20\t")
     comm_dir_path = make_comm_dir_with_line(tmp_path, BAD_ROW_LINE_NUMBER, bad_line)
     out_dir = tmp_path / "out"
 
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_on(comm_dir_path, out_dir)
+    assert run_main(comm_dir_path, out_dir) == 1
 
-    assert exit_code == 1
     comm_file = comm_dir_path / COMM_2026_FILE_NAME
-    assert f"skipped comm pass at {comm_file} line 7\n" in caplog.text
+    assert f"skipped comm pass at {comm_file} line 7\n" in dsn_log.text
     assert (
         "  (iFOT DSN_COMM event TStart 2026:356:02:35:00.000, station DSS-36): "
         "BOT 'XX20' is not an HHMM time\n"
-    ) in caplog.text
-    assert "  row: " + escape_non_printable(bad_line) in caplog.text
-    assert "\\xa0" in caplog.text  # Non-printing LGA shown escaped
+    ) in dsn_log.text
+    assert "  row: " + escape_non_printable(bad_line) in dsn_log.text
+    assert "\\xa0" in dsn_log.text  # Non-printing LGA shown escaped
 
     # The other 25 passes are written
     expected_values = load_perl_yaml_values()
@@ -751,54 +621,39 @@ def test_main_skips_bad_row_writes_rest_and_fails(
     assert len((out_dir / "dsn_summary.dat").read_text().splitlines()) == 2 + 25
 
 
-def test_main_skips_row_with_bad_tstart(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(
+    ("bad_line", "message"),
+    [
+        (
+            original_line(BAD_ROW_LINE_NUMBER).replace(
+                "2026:356:02:35:00.000", "2026:356:2:35", 1
+            ),
+            "TStart (GMT) '2026:356:2:35' is not a YYYY:DOY:HH:MM:SS date",
+        ),
+        (
+            original_line(BAD_ROW_LINE_NUMBER) + "\textra",
+            "has 13 fields but the header has 12 columns",
+        ),
+    ],
+    ids=["bad TStart", "extra field"],
+)
+def test_main_skips_other_bad_rows(
+    tmp_path: Path, dsn_log: pytest.LogCaptureFixture, bad_line: str, message: str
 ) -> None:
-    bad_line = original_line(BAD_ROW_LINE_NUMBER).replace(
-        "2026:356:02:35:00.000", "2026:356:2:35", 1
-    )
     comm_dir_path = make_comm_dir_with_line(tmp_path, BAD_ROW_LINE_NUMBER, bad_line)
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_on(comm_dir_path, tmp_path / "out")
-    assert exit_code == 1
-    assert "TStart (GMT) '2026:356:2:35' is not a YYYY:DOY:HH:MM:SS date" in caplog.text
-
-
-def test_main_skips_row_with_too_many_fields(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    bad_line = original_line(BAD_ROW_LINE_NUMBER) + "\textra"
-    comm_dir_path = make_comm_dir_with_line(tmp_path, BAD_ROW_LINE_NUMBER, bad_line)
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_on(comm_dir_path, tmp_path / "out")
-    assert exit_code == 1
-    assert "has 13 fields but the header has 12 columns" in caplog.text
+    assert run_main(comm_dir_path, tmp_path / "out") == 1
+    assert message in dsn_log.text
 
 
 def test_main_missing_required_column_fails_whole_file(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
     header = original_line(1).replace("TStart (GMT)", "Start time")
     comm_dir_path = make_comm_dir_with_line(tmp_path, 1, header)
     out_dir = tmp_path / "out"
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_on(comm_dir_path, out_dir)
-    assert exit_code == 1
-    assert "has no 'TStart (GMT)' column" in caplog.text
+    assert run_main(comm_dir_path, out_dir) == 1
+    assert "has no 'TStart (GMT)' column" in dsn_log.text
     assert not out_dir.exists()
-
-
-def test_read_comm_rows_splits_only_on_newline(tmp_path: Path) -> None:
-    """Latin-1 control characters such as \\x85 must not split a row (as in Perl)."""
-    rdb_path = tmp_path / "test.rdb"
-    rdb_path.write_bytes(
-        b"TStart (GMT)\tDSN_COMM.activity\r\n"
-        b"21S\t14S\r\n"
-        b"2024:174:18:50:00.000\tTKG\x85PASS\x0c\r\n"
-    )
-    rows = read_comm_rows(rdb_path)
-    assert len(rows) == 1
-    assert rows[0].values["DSN_COMM.activity"] == "TKG\x85PASS"
 
 
 # ---------------------------------------------------------------------------------
@@ -822,40 +677,21 @@ def test_main_overwrites_existing_outputs_in_place(
     hard_link_path.hardlink_to(dat_path)
     inode_before = dat_path.stat().st_ino
 
-    exit_code = run_main_at(comm_dir, out_dir, COMM_2026_CURRENT_DATE)
+    assert run_main(comm_dir, out_dir) == 0
 
-    assert exit_code == 0
     assert dat_path.stat().st_ino == inode_before
     assert hard_link_path.read_bytes().decode("latin-1") == read_expected("dat")
 
 
-def test_main_has_no_timezone_option(comm_dir: Path, tmp_path: Path) -> None:
-    """The local time zone is fixed (US Eastern), as in the Perl; it is not an option."""
-    with pytest.raises(SystemExit) as exit_info:
-        main(
-            [
-                "--comm-dir",
-                str(comm_dir),
-                "--out-dir",
-                str(tmp_path / "out"),
-                "--timezone",
-                "UTC",
-            ]
-        )
-    assert exit_info.value.code == 2
-
-
 def test_main_output_folder_not_writable_fails(
-    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    comm_dir: Path, tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
     """An output folder that can't be created or written gives exit 1 and an ERROR."""
     blocking_file = tmp_path / "not_a_folder"
     blocking_file.write_text("a file where the output folder should be\n")
-    with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
-        exit_code = run_main_at(comm_dir, blocking_file, COMM_2026_CURRENT_DATE)
-    assert exit_code == 1
-    assert "ERROR" in caplog.text
-    assert str(blocking_file) in caplog.text
+    assert run_main(comm_dir, blocking_file) == 1
+    assert "ERROR" in dsn_log.text
+    assert str(blocking_file) in dsn_log.text
 
 
 def test_main_failed_run_leaves_previous_outputs_untouched(
@@ -863,26 +699,41 @@ def test_main_failed_run_leaves_previous_outputs_untouched(
 ) -> None:
     """A run that fails before writing (here: stale comm file) changes nothing."""
     out_dir = tmp_path / "out"
-    assert run_main_at(comm_dir, out_dir, COMM_2026_CURRENT_DATE) == 0
-    before = {
-        path.name: (path.read_bytes(), path.stat().st_mtime_ns)
-        for path in out_dir.iterdir()
-    }
+    assert run_main(comm_dir, out_dir) == 0
 
-    stale_exit_code = main(
-        [
-            "--comm-dir",
-            str(comm_dir),
-            "--out-dir",
-            str(out_dir),
-            "--date",
-            "2026:359:00:00:00.000",
-        ]
+    def snapshot() -> dict[str, tuple[bytes, int]]:
+        return {
+            path.name: (path.read_bytes(), path.stat().st_mtime_ns)
+            for path in out_dir.iterdir()
+        }
+
+    before = snapshot()
+    assert run_main(comm_dir, out_dir, date=COMM_2026_STALE_DATE) == 1
+    assert snapshot() == before
+
+
+# ---------------------------------------------------------------------------------
+# Documentation
+# ---------------------------------------------------------------------------------
+
+DOCS_PATH = Path(__file__).parents[2] / "docs" / "dsn_summary.md"
+
+
+@pytest.mark.skipif(not DOCS_PATH.exists(), reason="needs a source checkout with docs/")
+def test_docs_dat_column_positions_match_code() -> None:
+    """docs/dsn_summary.md documents the .dat column positions other teams rely on."""
+    documented = dict(
+        re.findall(
+            r"^\| ([A-Za-z() ]+?) \| `\[(\d+:\d+)\]` \|$", DOCS_PATH.read_text(), re.M
+        )
     )
-
-    assert stale_exit_code == 1
-    after = {
-        path.name: (path.read_bytes(), path.stat().st_mtime_ns)
-        for path in out_dir.iterdir()
-    }
-    assert after == before
+    computed = {}
+    position = 0
+    for output_field in OUTPUT_FIELDS:
+        if not output_field.in_text_table:
+            continue
+        start = position + (1 if output_field.table_format.startswith(" ") else 0)
+        end = start + column_width(output_field.table_format)
+        computed[output_field.label] = f"{start}:{end}"
+        position = end + 1  # Every column is followed by one space
+    assert documented == computed
