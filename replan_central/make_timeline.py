@@ -1179,18 +1179,36 @@ def write_states_json(
     data["p3_now"] = "{:.0f}".format(p3_now) if p3_now > 0 else NOT_AVAIL
     data["hrc_now"] = "{:.0f}".format(hrc_now)
 
-    track = next_comm["track_local"]["value"]
-    data["track_time"] = "&nbsp;&nbsp;" + track[15:19] + track[:4] + " " + track[10:13]
-    data["track_dt"] = get_fmt_dt(next_comm["bot_date"]["value"], now_secs)
-    data["track_station"] = "{}-{}".format(
-        next_comm["site"]["value"], next_comm["station"]["value"][4:6]
-    )
-    data["track_activity"] = next_comm["activity"]["value"][:14]
+    data.update(format_next_comm(next_comm, now_secs))
 
     # Finally write this all out as a simple javascript program that defines a single
     # variable ``data``.
     with open(filename, "w") as f:
         f.write("var data = {}".format(json.dumps(data)))
+
+
+def format_next_comm(next_comm: dict | None, now_secs: float) -> dict[str, str]:
+    """Format the next DSN comm pass for the timeline annotation.
+
+    ``next_comm`` is a record from dsn_summary.yaml, or None when no pass is
+    upcoming (e.g. an empty or stale DSN summary), which gives "N/A".
+    """
+    if next_comm is None:
+        return {
+            "track_time": "N/A",
+            "track_dt": "",
+            "track_station": "",
+            "track_activity": "",
+        }
+    track = next_comm["track_local"]["value"]
+    return {
+        "track_time": "&nbsp;&nbsp;" + track[15:19] + track[:4] + " " + track[10:13],
+        "track_dt": get_fmt_dt(next_comm["bot_date"]["value"], now_secs),
+        "track_station": "{}-{}".format(
+            next_comm["site"]["value"], next_comm["station"]["value"][4:6]
+        ),
+        "track_activity": next_comm["activity"]["value"][:14],
+    }
 
 
 def date_zulu(date):
