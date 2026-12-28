@@ -43,6 +43,19 @@ Why there:
 - **Last.** When a step exits non-zero, `task_schedule3.pl` skips the remaining steps
   of that run and sends an alert. As the last step, a failure here skips nothing.
 
+What sharing the `arc` task means:
+
+- **Earlier steps can skip it.** One `timeout` (300 s) covers the whole run, and a
+  step that fails or times out ends the run, so this step doesn't run that time. A
+  step that keeps failing stops DSN summary updates until it is fixed; the hourly
+  job watch's `dsn_summary.yaml` age check reports that (see [Monitoring](#monitoring)).
+- **Alerts are shared.** After any failed step, task_schedule touches the task's
+  `task_sched_disable_alerts` file, which stops immediate alert emails for all `arc`
+  steps until the `enable_alerts` task removes it at 09:30. So, for example, a bad
+  comm row that recurs every 10 minutes also mutes immediate alerts from the other
+  `arc` steps, and the other way round. The daily log check still reports each
+  error.
+
 ### By hand
 
 ```bash
@@ -72,14 +85,15 @@ both must be given.
 | 1 | One or more bad comm pass rows | `ERROR skipped comm pass at ...` for each (see [Bad rows](#bad-rows)); the files are written from the remaining rows |
 | 1 | No comm file, comm file too old, no header, or missing `TStart (GMT)`, BOT or EOT column | `ERROR <reason>`; nothing is written |
 | 1 | An output can't be written | `ERROR <reason>`; files written before the failure keep their new contents, and the file being written may be left incomplete |
-| 1 | Any other unexpected error | Python traceback |
-| 2 | Bad command-line options, or `SKA` unset without `--comm-dir` and `--out-dir` | argparse usage message |
+| 1 | A `--date` CxoTime can't read, or any other unexpected error | Python traceback |
+| 2 | Unknown option or missing option value, or `SKA` unset without `--comm-dir` and `--out-dir` | argparse usage message |
 
 Log lines go to standard error as `<date> <LEVEL> <message>`; task_schedule copies
 them into `arc.log`. The `arc` task's log check reports lines matching patterns
-including `error`, `warning`, `fatal` and `failed` (case-insensitive), so a failure
-here raises both the immediate task alert (non-zero exit) and the daily log-check
-report.
+including `error`, `warning`, `fatal` and `failed` (case-insensitive). So a failure
+here is reported by the daily log check, and by an immediate task alert (non-zero
+exit) unless alerts are muted by an earlier failure (see
+[What sharing the `arc` task means](#in-production)).
 
 ## Input
 
@@ -377,6 +391,8 @@ copies.
 A missing upcoming DSN comm is reported once per cause, mostly through the hourly
 Ska job watch (`sot/jobwatch`, `skawatch_hourly --jobs=mta`), which emails
 aca@cfa.harvard.edu and mtadude@cfa.harvard.edu every hour while a check fails.
+The two `dsn_summary.yaml` checks below are added by the sot/jobwatch change merged at
+cutover (see [Cutover](#cutover-from-the-perl-task), step 6).
 
 | Cause | Detected by | Alert |
 |---|---|---|
@@ -389,8 +405,6 @@ In addition:
 - This command logs `WARNING no upcoming DSN comm in <comm file>` when it writes a
   schedule with no future pass, so `arc.log` shows when the gap started (the daily
   06:00 log check also reports it).
-- `make_timeline.py` shows "N/A" for the next comm instead of failing, so the rest of
-  the timeline page keeps updating.
 - The daily job watch checks that `dsn_summary.dat` in both output folders is less
   than a day old.
 

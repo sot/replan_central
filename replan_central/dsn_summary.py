@@ -964,7 +964,8 @@ def make_dsn_summary(
     )
     if not has_upcoming_comm(records, current_unix_time):
         # Valid data (the files are still written), but worth noting: there should
-        # always be passes ahead. The hourly job watch alerts on this condition.
+        # always be passes ahead. The hourly job watch alerts on this condition
+        # (sot/jobwatch DSN checks, merged at cutover).
         logger.warning("no upcoming DSN comm in %s", comm_file)
     return DsnSummaryResult(written_paths, skipped_rows)
 
