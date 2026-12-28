@@ -79,8 +79,25 @@ def test_process_xray_data_ratio_flag_for_zero_long(xray_records):
 
 
 def test_process_xray_data_satellite_filter(xray_records):
-    processed = get_goes_x.process_xray_data(Table(xray_records), satellite=18)
+    """Only the requested satellite's records are kept.
+
+    The sample has only GOES-18, so add a copy of every record as GOES-16 with
+    different fluxes, and check the GOES-16 rows are dropped.
+    """
+    other_satellite_records = [
+        {**record, "satellite": 16, "flux": record["flux"] * 10}
+        for record in xray_records
+    ]
+    mixed_table = Table(xray_records + other_satellite_records)
+
+    processed = get_goes_x.process_xray_data(mixed_table, satellite=18)
+
     assert len(processed) == 6
+    assert set(processed["satellite"]) == {18}
+    flux = flux_by_time_and_energy(xray_records)
+    assert processed[0]["long"] == flux[("2026-12-23T13:16:00Z", "0.1-0.8nm")]
+    # Without the filter, both satellites are kept
+    assert len(get_goes_x.process_xray_data(mixed_table)) == 12
 
 
 def test_process_xray_data_no_matching_satellite_exits_quietly(xray_records, capsys):
