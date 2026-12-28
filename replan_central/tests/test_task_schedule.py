@@ -44,7 +44,7 @@ def get_task_schedule_commands() -> list[str]:
     return commands
 
 
-def test_task_schedule_has_exec_lines():
+def test_task_schedule_has_exec_lines() -> None:
     commands = get_task_schedule_commands()
     assert "replan-central-get-iFOT-events" in commands
     assert "replan-central-make-timeline" in commands
@@ -58,12 +58,12 @@ def test_task_schedule_has_exec_lines():
         if command.startswith("replan-central-")
     ],
 )
-def test_task_schedule_command_is_a_console_script(command):
+def test_task_schedule_command_is_a_console_script(command: str) -> None:
     assert command in get_console_scripts()
 
 
 @pytest.mark.parametrize("script_name", sorted(get_console_scripts()))
-def test_console_script_target_exists(script_name):
+def test_console_script_target_exists(script_name: str) -> None:
     """Each console script points at a module file that defines the function."""
     target = get_console_scripts()[script_name]
     module_name, function_name = target.split(":")

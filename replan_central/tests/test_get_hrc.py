@@ -6,6 +6,8 @@ each) of the real NOAA feed ``differential-protons-6-hour.json`` from 2026-12-23
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from typing import NoReturn
 
 import numpy as np
 import pytest
@@ -59,7 +61,7 @@ def expected_hrc_shield(p5: float, p6: float, p7: float) -> float:
     return (143 * p5 + 64738 * p6 + 162505 * p7 + 4127) / 256.0
 
 
-def test_calc_hrc_shield():
+def test_calc_hrc_shield() -> None:
     channels = {
         "p5": np.array([0.0, 1.0, 0.0, 0.0]),
         "p6": np.array([0.0, 0.0, 1.0, 0.0]),
@@ -71,7 +73,7 @@ def test_calc_hrc_shield():
     )
 
 
-def test_format_proton_data(proton_records):
+def test_format_proton_data(proton_records: list[dict]) -> None:
     formatted, hrc_bad = get_hrc.format_proton_data(
         Table(proton_records), descrs=HRC_SHIELD_H5_DTYPE
     )
@@ -100,7 +102,9 @@ def test_format_proton_data(proton_records):
     assert np.all(np.diff(formatted["time"]) == 300)
 
 
-def test_format_proton_data_missing_channel_flags_hrc_bad(proton_records):
+def test_format_proton_data_missing_channel_flags_hrc_bad(
+    proton_records: list[dict],
+) -> None:
     """A shield input channel missing at one time step marks that step bad."""
     second_time = "2026-12-23T13:25:00Z"
     records = [
@@ -116,26 +120,24 @@ def test_format_proton_data_missing_channel_flags_hrc_bad(proton_records):
     assert formatted["hrc_shield"][1] == get_hrc.BAD_VALUE
 
 
-class FakeResponse:
-    def __init__(self, payload: list[dict]):
-        self.payload = payload
-
-    def json(self) -> list[dict]:
-        return self.payload
-
-
-def test_get_json_data(monkeypatch, proton_records):
+def test_get_json_data(
+    monkeypatch: pytest.MonkeyPatch, proton_records: list[dict]
+) -> None:
     monkeypatch.setattr(
-        get_hrc.requests, "get", lambda url: FakeResponse(proton_records)
+        get_hrc.requests,
+        "get",
+        lambda url: SimpleNamespace(json=lambda: proton_records),
     )
     table = get_hrc.get_json_data("https://example.invalid/protons.json")
     assert len(table) == len(proton_records)
 
 
-def test_get_json_data_retries_then_exits_quietly(monkeypatch, capsys):
+def test_get_json_data_retries_then_exits_quietly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     attempts = []
 
-    def failing_get(url):
+    def failing_get(url: str) -> NoReturn:
         attempts.append(url)
         raise get_hrc.requests.ConnectionError("no network")
 

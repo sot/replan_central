@@ -1184,7 +1184,9 @@ def write_states_json(
         f.write("var data = {}".format(json.dumps(data)))
 
 
-def format_next_comm(next_comm: dict | None, now_secs: float) -> dict[str, str]:
+def format_next_comm(
+    next_comm: dict[str, dict[str, str]] | None, now_secs: float
+) -> dict[str, str]:
     """Format the next DSN comm pass for the timeline annotation.
 
     ``next_comm`` is a record from dsn_summary.yaml, or None when no pass is
@@ -1215,9 +1217,17 @@ def date_zulu(date):
     return zulu
 
 
-def get_fmt_dt(t1, t0):
-    """
-    Format delta time between ``t1`` and ``t0`` for the output table.
+def get_fmt_dt(t1: CxoTimeLike, t0: CxoTimeLike) -> str:
+    """Format the time from ``t0`` to ``t1`` for the timeline table.
+
+    The time is rounded to whole minutes and shown as ``NOW +/- [Dd ]H:MM``.
+
+    Examples
+    --------
+    >>> get_fmt_dt("2026:357:14:59:30", "2026:357:12:00:00")
+    'NOW + 3:00'
+    >>> get_fmt_dt("2026:356:09:30:00", "2026:357:12:00:00")
+    'NOW - 1d 2:30'
     """
     t1 = CxoTime(t1).secs
     t0 = CxoTime(t0).secs
@@ -1229,8 +1239,8 @@ def get_fmt_dt(t1, t0):
     days, day_mins = divmod(total_mins, 1440)
     hours, mins = divmod(day_mins, 60)
     sign = "+" if dt >= 0 else "-"
-    days = str(days) + "d " if days > 0 else ""
-    return "NOW {} {}{}:{:02d}".format(sign, days, hours, mins)
+    days_text = f"{days}d " if days > 0 else ""
+    return f"NOW {sign} {days_text}{hours}:{mins:02d}"
 
 
 def log_scale(y):

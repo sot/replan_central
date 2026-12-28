@@ -9,6 +9,7 @@ import io
 import json
 import urllib.error
 from pathlib import Path
+from typing import NoReturn
 
 import numpy as np
 import pytest
@@ -48,7 +49,7 @@ def flux_by_time_and_energy(records: list[dict]) -> dict[tuple[str, str], float]
     }
 
 
-def test_process_xray_data(xray_records):
+def test_process_xray_data(xray_records: list[dict]) -> None:
     processed = get_goes_x.process_xray_data(Table(xray_records))
 
     assert processed.dtype.names == GOES_X_H5_COLUMNS
@@ -70,7 +71,7 @@ def test_process_xray_data(xray_records):
     assert np.all(np.diff(processed["time"]) == 60)
 
 
-def test_process_xray_data_ratio_flag_for_zero_long(xray_records):
+def test_process_xray_data_ratio_flag_for_zero_long(xray_records: list[dict]) -> None:
     for record in xray_records:
         if record["energy"] == "0.1-0.8nm":
             record["flux"] = 0.0
@@ -78,7 +79,7 @@ def test_process_xray_data_ratio_flag_for_zero_long(xray_records):
     assert np.all(processed["ratio"] == -100000.0)
 
 
-def test_process_xray_data_satellite_filter(xray_records):
+def test_process_xray_data_satellite_filter(xray_records: list[dict]) -> None:
     """Only the requested satellite's records are kept.
 
     The sample has only GOES-18, so add a copy of every record as GOES-16 with
@@ -100,7 +101,9 @@ def test_process_xray_data_satellite_filter(xray_records):
     assert len(get_goes_x.process_xray_data(mixed_table)) == 12
 
 
-def test_process_xray_data_no_matching_satellite_exits_quietly(xray_records, capsys):
+def test_process_xray_data_no_matching_satellite_exits_quietly(
+    xray_records: list[dict], capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit) as exit_info:
         get_goes_x.process_xray_data(Table(xray_records), satellite=16)
     assert exit_info.value.code == 0
@@ -109,7 +112,9 @@ def test_process_xray_data_no_matching_satellite_exits_quietly(xray_records, cap
     )
 
 
-def test_process_xray_data_empty_exits_quietly(capsys):
+def test_process_xray_data_empty_exits_quietly(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     empty_table = Table(names=["time_tag", "satellite", "flux", "energy"])
     with pytest.raises(SystemExit) as exit_info:
         get_goes_x.process_xray_data(empty_table)
@@ -117,7 +122,7 @@ def test_process_xray_data_empty_exits_quietly(capsys):
     assert "Warning: No data in fetched file" in capsys.readouterr().out
 
 
-def test_get_json_data(monkeypatch):
+def test_get_json_data(monkeypatch: pytest.MonkeyPatch) -> None:
     sample_bytes = SAMPLE_PATH.read_bytes()
     monkeypatch.setattr(
         get_goes_x.urllib.request, "urlopen", lambda url: io.BytesIO(sample_bytes)
@@ -127,10 +132,12 @@ def test_get_json_data(monkeypatch):
     assert "flux" in table.colnames
 
 
-def test_get_json_data_retries_then_exits_quietly(monkeypatch, capsys):
+def test_get_json_data_retries_then_exits_quietly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     attempts = []
 
-    def failing_urlopen(url):
+    def failing_urlopen(url: str) -> NoReturn:
         attempts.append(url)
         raise urllib.error.URLError("no network")
 
@@ -143,7 +150,9 @@ def test_get_json_data_retries_then_exits_quietly(monkeypatch, capsys):
     assert "Warning: failed to open URL" in capsys.readouterr().out
 
 
-def test_get_json_data_malformed_exits_quietly(monkeypatch, capsys):
+def test_get_json_data_malformed_exits_quietly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     monkeypatch.setattr(
         get_goes_x.urllib.request, "urlopen", lambda url: io.BytesIO(b"<html>")
     )

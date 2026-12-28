@@ -5,6 +5,7 @@
 """
 
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ TEST_DATA_DIR = Path(__file__).parent / "data"
 
 
 @pytest.fixture
-def eastern_local_time(monkeypatch):
+def eastern_local_time(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Make the process local time zone US Eastern (as on the HEAD servers).
 
     get_comms_avail_for_humans uses CxoTime local-time conversions, which follow
@@ -54,7 +55,7 @@ def eastern_local_time(monkeypatch):
         (-104363, "  NONE"),
     ],
 )
-def test_get_si(simpos, science_instrument):
+def test_get_si(simpos: int, science_instrument: str) -> None:
     assert make_timeline.get_si(simpos) == science_instrument
 
 
@@ -75,19 +76,19 @@ T0 = CxoTime("2026:357:12:00:00").secs
         (-(2 * 3600 + 59 * 60 + 30), "NOW - 3:00"),
     ],
 )
-def test_get_fmt_dt(delta_seconds, formatted):
+def test_get_fmt_dt(delta_seconds: int, formatted: str) -> None:
     assert make_timeline.get_fmt_dt(T0 + delta_seconds, T0) == formatted
 
 
-def test_date_zulu():
+def test_date_zulu() -> None:
     assert make_timeline.date_zulu("2026:357:22:34:56.789") == "357/2234z"
 
 
-def test_date_to_zulu():
+def test_date_to_zulu() -> None:
     assert make_timeline.date_to_zulu("2026:357:22:34:56.789") == "2234"
 
 
-def test_log_scale():
+def test_log_scale() -> None:
     assert make_timeline.log_scale(1000.0) == pytest.approx(1.0)
     values = np.array([1000.0, 0.0, -5.0])
     scaled = make_timeline.log_scale(values)
@@ -101,7 +102,13 @@ def test_log_scale():
 # ---------------------------------------------------------------------------------
 
 
-def make_state(tstart, tstop, simpos=75000, hetg="RETR", letg="RETR") -> dict:
+def make_state(
+    tstart: float,
+    tstop: float,
+    simpos: int = 75000,
+    hetg: str = "RETR",
+    letg: str = "RETR",
+) -> dict:
     return {
         "tstart": tstart,
         "tstop": tstop,
@@ -111,7 +118,7 @@ def make_state(tstart, tstop, simpos=75000, hetg="RETR", letg="RETR") -> dict:
     }
 
 
-def test_calc_fluence_attenuation_by_state():
+def test_calc_fluence_attenuation_by_state() -> None:
     times = np.arange(10.0)
     rates = np.ones(10)
     states = [
@@ -126,7 +133,7 @@ def test_calc_fluence_attenuation_by_state():
     assert fluence == pytest.approx((1e9 + np.cumsum(expected_rates)) / 1e9)
 
 
-def test_zero_fluence_at_radzone():
+def test_zero_fluence_at_radzone() -> None:
     times = np.arange(10.0)
     fluence = np.arange(10.0)
     # Radiation zone from t=3 to t=6: fluence restarts from zero at the first sample
@@ -135,14 +142,14 @@ def test_zero_fluence_at_radzone():
     assert list(fluence) == [0, 1, 2, 3, 0, 1, 2, 3, 4, 5]
 
 
-def test_zero_fluence_at_radzone_outside_times():
+def test_zero_fluence_at_radzone_outside_times() -> None:
     times = np.arange(10.0)
     fluence = np.arange(10.0)
     make_timeline.zero_fluence_at_radzone(times, fluence, [(20.0, 30.0)])
     assert list(fluence) == list(range(10))
 
 
-def test_get_fluence():
+def test_get_fluence() -> None:
     start, p3_fluence = make_timeline.get_fluence(
         TEST_DATA_DIR / "acis_fluence_current.dat"
     )
@@ -162,7 +169,7 @@ def make_comms_avail(rows: list[tuple[str, str, str, str, str]]) -> Table:
     )
 
 
-def test_get_comms_avail_for_humans(eastern_local_time):
+def test_get_comms_avail_for_humans(eastern_local_time: None) -> None:
     comms_avail = make_comms_avail(
         [
             (
@@ -209,11 +216,11 @@ def test_get_comms_avail_for_humans(eastern_local_time):
     assert humans["Dur"][1] == "1:45"
 
 
-def test_get_comms_avail_for_humans_none():
+def test_get_comms_avail_for_humans_none() -> None:
     assert make_timeline.get_comms_avail_for_humans(None) is None
 
 
-def test_get_comms_avail_for_humans_empty():
+def test_get_comms_avail_for_humans_empty() -> None:
     humans = make_timeline.get_comms_avail_for_humans(make_comms_avail([]))
     assert len(humans) == 0
     assert "Track time (local)" in humans.colnames
@@ -233,7 +240,7 @@ def make_dsn_summary_record() -> dict:
     }
 
 
-def test_format_next_comm():
+def test_format_next_comm() -> None:
     now_secs = CxoTime("2026:357:17:00:00").secs
     next_comm_fields = make_timeline.format_next_comm(
         make_dsn_summary_record(), now_secs
@@ -246,7 +253,7 @@ def test_format_next_comm():
     }
 
 
-def test_format_next_comm_none():
+def test_format_next_comm_none() -> None:
     """With no upcoming comm (empty or stale DSN summary) show N/A, don't crash."""
     next_comm_fields = make_timeline.format_next_comm(None, T0)
     assert next_comm_fields == {
