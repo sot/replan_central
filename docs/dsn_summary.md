@@ -71,7 +71,7 @@ both must be given.
 | 0 | Comm file too old, with `--allow-stale` | as above, plus `WARNING most recent comm iFOT file ... is too old ...` |
 | 1 | One or more bad comm pass rows | `ERROR skipped comm pass at ...` for each (see [Bad rows](#bad-rows)); the files are written from the remaining rows |
 | 1 | No comm file, comm file too old, no header, or missing `TStart (GMT)`, BOT or EOT column | `ERROR <reason>`; nothing is written |
-| 1 | An output can't be written | `ERROR <reason>`; folders written before the failure keep their new files |
+| 1 | An output can't be written | `ERROR <reason>`; files written before the failure keep their new contents, and the file being written may be left incomplete |
 | 1 | Any other unexpected error | Python traceback |
 | 2 | Bad command-line options, or `SKA` unset without `--comm-dir` and `--out-dir` | argparse usage message |
 
@@ -192,9 +192,11 @@ Every run writes all four files to each `--out-dir`:
 | `dsn_summary.dmp` | Perl `Data::Dumper` (`$VAR1 = [...]`) | Latin-1 (can contain `0xA0` in `lga`) |
 | `dsn_summary.xml` | Perl `Data::DumpXML` layout | ASCII (non-ASCII values base64 encoded) |
 
-Each file is written to a temporary name in the same folder and then renamed into
-place, so a reader never sees a partly written file. File permissions follow the
-umask of the account running the task.
+Each file is overwritten in place, as the Perl did. An existing file keeps its
+identity (inode, owner, group and permissions), so other teams' copy jobs, and any
+links to the file, behave as before, and only write permission on the file itself is
+needed. A new file gets the permissions of the account running the task. A reader that
+opens a file while it is being written can see it incomplete, as with the Perl.
 
 ### Folders
 
@@ -409,7 +411,6 @@ In addition:
   than taken from the host.
 - The Perl `-test` option is replaced by `--allow-stale`; the outputs are not
   printed.
-- Outputs are written to a temporary name and renamed into place.
 - It runs as a step of the `arc` task (every 10 minutes, right after the comm file
   is fetched) rather than as its own hourly `dsn_summary` task.
 

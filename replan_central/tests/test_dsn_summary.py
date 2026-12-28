@@ -777,3 +777,31 @@ def test_read_comm_rows_splits_only_on_newline(tmp_path: Path) -> None:
     rows = read_comm_rows(rdb_path)
     assert len(rows) == 1
     assert rows[0].values["DSN_COMM.activity"] == "TKG\x85PASS"
+
+
+# ---------------------------------------------------------------------------------
+# Writing outputs
+# ---------------------------------------------------------------------------------
+
+
+def test_main_overwrites_existing_outputs_in_place(
+    comm_dir: Path, tmp_path: Path
+) -> None:
+    """Existing output files are overwritten in place, as the Perl did.
+
+    The file keeps its identity (inode, owner, permissions), so for example a hard
+    link to it made by another team's copy setup sees the new contents.
+    """
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    dat_path = out_dir / "dsn_summary.dat"
+    dat_path.write_text("old contents\n")
+    hard_link_path = tmp_path / "linked_copy.dat"
+    hard_link_path.hardlink_to(dat_path)
+    inode_before = dat_path.stat().st_ino
+
+    exit_code = run_main_at(comm_dir, out_dir, COMM_2026_CURRENT_DATE)
+
+    assert exit_code == 0
+    assert dat_path.stat().st_ino == inode_before
+    assert hard_link_path.read_bytes().decode("latin-1") == read_expected("dat")

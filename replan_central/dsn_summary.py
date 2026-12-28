@@ -750,18 +750,15 @@ def read_dsn_summary(path: str | Path) -> list[DsnRecord]:
 # ---------------------------------------------------------------------------------
 
 
-def write_text_atomically(path: Path, text: str) -> None:
-    """Write ``text`` to ``path`` via a temporary file and rename.
+def write_text_in_place(path: Path, text: str) -> None:
+    """Write ``text`` to ``path``, overwriting an existing file in place.
 
-    Readers (web pages, make_timeline) never see a partly written file. The file
-    permissions follow the umask, as for a normal write.
+    This is what the Perl dsn_summary.pl did. An existing file keeps its identity
+    (inode, owner, group, permissions), so other teams' copy jobs and any links to
+    it behave as before, and only write permission on the file is needed. A reader
+    that opens the file while it is being written can see it incomplete.
     """
-    temporary_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        temporary_path.write_bytes(text.encode(OUTPUT_ENCODING))
-        temporary_path.replace(path)
-    finally:
-        temporary_path.unlink(missing_ok=True)
+    path.write_bytes(text.encode(OUTPUT_ENCODING))
 
 
 def write_summary_files(records: list[DsnRecord], out_dirs: list[Path]) -> list[Path]:
@@ -778,7 +775,7 @@ def write_summary_files(records: list[DsnRecord], out_dirs: list[Path]) -> list[
         out_dir.mkdir(parents=True, exist_ok=True)
         for file_name, text in file_texts.items():
             out_path = out_dir / file_name
-            write_text_atomically(out_path, text)
+            write_text_in_place(out_path, text)
             written_paths.append(out_path)
     return written_paths
 
