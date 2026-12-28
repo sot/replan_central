@@ -1208,9 +1208,11 @@ def get_fmt_dt(t1, t0):
     t0 = CxoTime(t0).secs
     dt = t1 - t0
     adt = abs(int(round(dt)))
-    days = adt // 86400
-    hours = (adt - days * 86400) // 3600
-    mins = int(round((adt - days * 86400 - hours * 3600) / 60))
+    # Round to whole minutes before splitting, so that e.g. 2:59:30 gives 3:00
+    # rather than 2:60.
+    total_mins = int(round(adt / 60))
+    days, day_mins = divmod(total_mins, 1440)
+    hours, mins = divmod(day_mins, 60)
     sign = "+" if dt >= 0 else "-"
     days = str(days) + "d " if days > 0 else ""
     return "NOW {} {}{}:{:02d}".format(sign, days, hours, mins)
