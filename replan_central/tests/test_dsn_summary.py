@@ -29,6 +29,7 @@ import yaml
 from replan_central.dsn_summary import (
     OUTPUT_FIELDS,
     OUTPUT_FORMATTERS,
+    DsnRecord,
     StaleCommFileError,
     check_comm_file_age,
     comm_file_unix_time,
@@ -81,7 +82,7 @@ def production_records() -> list[dict[str, dict[str, str]]]:
 # ---------------------------------------------------------------------------------
 
 
-def test_find_latest_comm_file_picks_latest_name(tmp_path: Path):
+def test_find_latest_comm_file_picks_latest_name(tmp_path: Path) -> None:
     for name in [
         "2024:177:12:20:00.000.rdb",
         "2024:177:12:30:00.000.rdb",
@@ -93,22 +94,22 @@ def test_find_latest_comm_file_picks_latest_name(tmp_path: Path):
     assert find_latest_comm_file(tmp_path).name == "2024:177:12:30:00.000.rdb"
 
 
-def test_find_latest_comm_file_raises_when_none(tmp_path: Path):
+def test_find_latest_comm_file_raises_when_none(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="no iFOT comm events files"):
         find_latest_comm_file(tmp_path)
 
 
-def test_comm_file_unix_time():
+def test_comm_file_unix_time() -> None:
     path = Path("/any/dir/2024:174:19:50:00.000.rdb")
     assert comm_file_unix_time(path) == 1719085800.0
 
 
-def test_check_comm_file_age_ok():
+def test_check_comm_file_age_ok() -> None:
     path = Path("2024:174:19:50:00.000.rdb")
     check_comm_file_age(path, current_unix_time=1719085800.0 + 86000, max_age_days=1.0)
 
 
-def test_check_comm_file_age_too_old():
+def test_check_comm_file_age_too_old() -> None:
     path = Path("2024:174:19:50:00.000.rdb")
     with pytest.raises(StaleCommFileError, match="too old"):
         check_comm_file_age(
@@ -116,7 +117,7 @@ def test_check_comm_file_age_too_old():
         )
 
 
-def test_read_comm_rows_real_file():
+def test_read_comm_rows_real_file() -> None:
     rows = read_comm_rows(TEST_DATA_DIR / "comm_2024_177.rdb")
     assert len(rows) == 28
     assert rows[0].line_number == 3
@@ -132,7 +133,9 @@ def test_read_comm_rows_real_file():
     assert first_row["DSN_COMM.lga"] == "\xa0"
 
 
-def test_read_comm_rows_strips_ascii_whitespace_and_skips_comments(tmp_path: Path):
+def test_read_comm_rows_strips_ascii_whitespace_and_skips_comments(
+    tmp_path: Path,
+) -> None:
     rdb_path = tmp_path / "test.rdb"
     rdb_path.write_bytes(
         b"# comment line\n"
@@ -179,7 +182,7 @@ def record_values(record: dict[str, dict[str, str]]) -> dict[str, str]:
     return {field: entry["value"] for field, entry in record.items()}
 
 
-def test_make_pass_record_real_row():
+def test_make_pass_record_real_row() -> None:
     row = read_comm_rows(TEST_DATA_DIR / "comm_2024_177.rdb")[0].values
     record = make_pass_record(row)
     assert record_values(record) == {
@@ -203,7 +206,7 @@ def test_make_pass_record_real_row():
     assert set(record) == {output_field.name for output_field in OUTPUT_FIELDS}
 
 
-def test_make_pass_record_rolls_over_to_next_day():
+def test_make_pass_record_rolls_over_to_next_day() -> None:
     # Support starts at 23:50 but BOT is 00:35, so the track is on the next day.
     # The Perl code also added 2 s here; this module does not.
     row = make_row("2026:363:23:50:00.000", bot="0035", eot="0135")
@@ -215,7 +218,7 @@ def test_make_pass_record_rolls_over_to_next_day():
     assert values["track_local"] == "1935-2035 EST, Tue 29 Dec"
 
 
-def test_make_pass_record_zero_pads_bot_eot():
+def test_make_pass_record_zero_pads_bot_eot() -> None:
     row = make_row("2024:175:02:00:00.000", bot="300", eot="400")
     values = record_values(make_pass_record(row))
     assert values["bot"] == "0300"
@@ -223,20 +226,20 @@ def test_make_pass_record_zero_pads_bot_eot():
     assert values["bot_date"] == "2024:175:03:00:00.000"
 
 
-def test_make_pass_record_other_timezone():
+def test_make_pass_record_other_timezone() -> None:
     row = make_row("2024:175:02:00:00.000", bot="0300", eot="0400")
     values = record_values(make_pass_record(row, local_timezone="UTC"))
     assert values["track_local"] == "0300-0400 UTC, Sun 23 Jun"
 
 
-def test_make_pass_record_passplan_columns():
+def test_make_pass_record_passplan_columns() -> None:
     row = make_row("2024:175:02:00:00.000", bot="0300", eot="0400", prefix="PASSPLAN")
     values = record_values(make_pass_record(row, dsn_type="PASSPLAN"))
     assert values["station"] == "DSS-24"
     assert values["bot"] == "0300"
 
 
-def test_make_pass_record_bad_bot_raises():
+def test_make_pass_record_bad_bot_raises() -> None:
     row = make_row("2024:175:02:00:00.000", bot="03:00", eot="0400")
     with pytest.raises(ValueError, match="BOT"):
         make_pass_record(row)
@@ -253,13 +256,15 @@ def load_perl_yaml_values() -> list:
 
 
 @pytest.mark.parametrize("extension", EXACT_MATCH_EXTENSIONS)
-def test_output_matches_perl_production_file(production_records, extension):
+def test_output_matches_perl_production_file(
+    production_records: list[DsnRecord], extension: str
+) -> None:
     """These outputs reproduce the Perl dsn_summary.pl output byte for byte."""
     formatter = OUTPUT_FORMATTERS[extension]
     assert formatter(production_records) == read_expected(extension)
 
 
-def test_yaml_matches_perl_values(production_records):
+def test_yaml_matches_perl_values(production_records: list[DsnRecord]) -> None:
     """A standard YAML load gives the same strings Perl wrote (and meant)."""
     loaded = yaml.safe_load(format_yaml(production_records))
     assert loaded == load_perl_yaml_values()
@@ -283,12 +288,12 @@ def test_yaml_matches_perl_values(production_records):
         "1415-1515 EST, Sun 20 Dec",
     ],
 )
-def test_yaml_values_round_trip_as_strings(value):
+def test_yaml_values_round_trip_as_strings(value: str) -> None:
     records = [{"field": {"label": "Label", "value": value}}]
     assert yaml.safe_load(format_yaml(records)) == records
 
 
-def test_yaml_layout():
+def test_yaml_layout() -> None:
     records = [
         {
             "station": {"label": "Station", "value": "DSS-24"},
@@ -311,7 +316,7 @@ def test_yaml_layout():
     )
 
 
-def test_read_dsn_summary_keeps_strings(tmp_path: Path):
+def test_read_dsn_summary_keeps_strings(tmp_path: Path) -> None:
     """read_dsn_summary also reads older Perl-written files correctly."""
     yaml_path = tmp_path / "dsn_summary.yaml"
     yaml_path.write_text(read_expected("yaml"))
@@ -326,13 +331,15 @@ def test_read_dsn_summary_keeps_strings(tmp_path: Path):
     }
 
 
-def test_xml_is_well_formed(production_records):
+def test_xml_is_well_formed(production_records: list[DsnRecord]) -> None:
     root = ElementTree.fromstring(format_xml(production_records).encode("ascii"))
     assert len(root) == 26
 
 
 @pytest.mark.skipif(shutil.which("perl") is None, reason="perl not available")
-def test_perl_dump_evaluates_in_perl(production_records, tmp_path: Path):
+def test_perl_dump_evaluates_in_perl(
+    production_records: list[DsnRecord], tmp_path: Path
+) -> None:
     """The .dmp file can still be read the way Perl readers read it."""
     dump_path = tmp_path / "dsn_summary.dmp"
     dump_path.write_bytes(format_perl_dump(production_records).encode("latin-1"))
@@ -354,7 +361,7 @@ def test_perl_dump_evaluates_in_perl(production_records, tmp_path: Path):
 # ---------------------------------------------------------------------------------
 
 
-def assert_outputs_match_expected(out_dir: Path):
+def assert_outputs_match_expected(out_dir: Path) -> None:
     for extension in EXACT_MATCH_EXTENSIONS:
         output_text = (
             (out_dir / f"dsn_summary.{extension}").read_bytes().decode("latin-1")
@@ -368,7 +375,9 @@ def assert_outputs_match_expected(out_dir: Path):
     )
 
 
-def test_main_writes_all_outputs_to_each_out_dir(comm_dir: Path, tmp_path: Path):
+def test_main_writes_all_outputs_to_each_out_dir(
+    comm_dir: Path, tmp_path: Path
+) -> None:
     out_dirs = [tmp_path / "out1", tmp_path / "nested" / "out2"]
     exit_code = main(
         [
@@ -387,7 +396,7 @@ def test_main_writes_all_outputs_to_each_out_dir(comm_dir: Path, tmp_path: Path)
         assert_outputs_match_expected(out_dir)
 
 
-def test_main_accepts_colon_separated_out_dirs(comm_dir: Path, tmp_path: Path):
+def test_main_accepts_colon_separated_out_dirs(comm_dir: Path, tmp_path: Path) -> None:
     out_dirs = [tmp_path / "out1", tmp_path / "out2"]
     exit_code = main(
         [
@@ -404,7 +413,9 @@ def test_main_accepts_colon_separated_out_dirs(comm_dir: Path, tmp_path: Path):
         assert_outputs_match_expected(out_dir)
 
 
-def test_main_uses_ska_defaults(comm_dir: Path, tmp_path: Path, monkeypatch):
+def test_main_uses_ska_defaults(
+    comm_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     ska_root = tmp_path / "ska"
     default_comm_dir = ska_root / "data" / "arc3" / "iFOT_events"
     default_comm_dir.mkdir(parents=True)
@@ -414,7 +425,9 @@ def test_main_uses_ska_defaults(comm_dir: Path, tmp_path: Path, monkeypatch):
     assert_outputs_match_expected(ska_root / "data" / "dsn_summary")
 
 
-def test_main_stale_file_fails(comm_dir: Path, tmp_path: Path, caplog):
+def test_main_stale_file_fails(
+    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     out_dir = tmp_path / "out"
     with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
         exit_code = main(
@@ -433,7 +446,9 @@ def test_main_stale_file_fails(comm_dir: Path, tmp_path: Path, caplog):
     assert not out_dir.exists()
 
 
-def test_main_allow_stale_writes_outputs(comm_dir: Path, tmp_path: Path, caplog):
+def test_main_allow_stale_writes_outputs(
+    comm_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     out_dir = tmp_path / "out"
     with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
         exit_code = main(
@@ -452,7 +467,9 @@ def test_main_allow_stale_writes_outputs(comm_dir: Path, tmp_path: Path, caplog)
     assert_outputs_match_expected(out_dir)
 
 
-def test_main_no_comm_files_fails(tmp_path: Path, caplog):
+def test_main_no_comm_files_fails(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     with caplog.at_level(logging.INFO, logger="replan_central.dsn_summary"):
         exit_code = main(
             ["--comm-dir", str(tmp_path), "--out-dir", str(tmp_path / "out")]
@@ -461,7 +478,7 @@ def test_main_no_comm_files_fails(tmp_path: Path, caplog):
     assert "no iFOT comm events files" in caplog.text
 
 
-def test_main_requires_ska_without_options(monkeypatch):
+def test_main_requires_ska_without_options(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SKA", raising=False)
     with pytest.raises(SystemExit) as exit_info:
         main([])
@@ -480,7 +497,7 @@ COMM_HEADER = (
 )
 
 
-def test_main_empty_schedule_writes_empty_list(tmp_path: Path):
+def test_main_empty_schedule_writes_empty_list(tmp_path: Path) -> None:
     """A comm file with no passes gives YAML that loads as an empty list.
 
     make_timeline.py loops over the loaded YAML, so it must not be None.
@@ -522,14 +539,16 @@ def test_main_empty_schedule_writes_empty_list(tmp_path: Path):
         ("2024:366:23:50:00.000", "0010", "2025:001:00:10:00.000", "2025   1.007"),
     ],
 )
-def test_make_pass_record_year_end_rollover(support_start, bot, bot_date, bot_year_day):
+def test_make_pass_record_year_end_rollover(
+    support_start: str, bot: str, bot_date: str, bot_year_day: str
+) -> None:
     row = make_row(support_start, bot=bot, eot="0200")
     values = record_values(make_pass_record(row))
     assert values["bot_date"] == bot_date
     assert values["bot_year_day"] == bot_year_day
 
 
-def test_make_pass_record_daylight_saving_end():
+def test_make_pass_record_daylight_saving_end() -> None:
     """Known quirk, same as the Perl code: around the switch from EDT to EST, BOT
     and EOT can show the same local time, and the zone is the one at BOT.
 
@@ -552,7 +571,9 @@ def make_timeline_slices(record: dict[str, dict[str, str]]) -> dict[str, str]:
     }
 
 
-def test_track_local_positions_used_by_make_timeline(production_records):
+def test_track_local_positions_used_by_make_timeline(
+    production_records: list[DsnRecord],
+) -> None:
     """make_timeline.py slices track_local and station at fixed positions."""
     rollover_row = make_row("2026:363:23:50:00.000", bot="0035", eot="0135")
     records = [*production_records, make_pass_record(rollover_row)]
@@ -575,7 +596,7 @@ def test_track_local_positions_used_by_make_timeline(production_records):
         assert slices["station_number"].isdigit()
 
 
-def test_read_comm_rows_header_only(tmp_path: Path):
+def test_read_comm_rows_header_only(tmp_path: Path) -> None:
     rdb_path = tmp_path / "header_only.rdb"
     rdb_path.write_text(COMM_HEADER)
     assert read_comm_rows(rdb_path) == []
@@ -589,7 +610,7 @@ DOCS_PATH = Path(__file__).parents[2] / "docs" / "dsn_summary.md"
 
 
 @pytest.mark.skipif(not DOCS_PATH.exists(), reason="needs a source checkout with docs/")
-def test_docs_dat_column_positions_match_code():
+def test_docs_dat_column_positions_match_code() -> None:
     """docs/dsn_summary.md documents the .dat column positions other teams rely on."""
     documented = dict(
         re.findall(

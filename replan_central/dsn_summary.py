@@ -65,9 +65,10 @@ import logging
 import os
 import re
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import yaml
@@ -100,6 +101,10 @@ COMM_FILE_ENCODING = "latin-1"
 ASCII_WHITESPACE = " \t\n\r\f\v"
 
 DsnRecord = dict[str, dict[str, str]]
+
+# Values the Perl Data::Dumper and Data::DumpXML formats are written from
+type PerlValue = str | list[PerlValue] | dict[str, PerlValue]
+type XmlValue = str | dict[str, XmlValue]
 
 
 class StaleCommFileError(ValueError):
@@ -267,6 +272,13 @@ def read_comm_rows(
     ValueError
         If the file has no header and type lines, or lacks any of
         ``required_columns``.
+
+    Examples
+    --------
+    >>> comm_file = "$SKA/data/arc3/iFOT_events/comm/2024:177:12:30:00.000.rdb"
+    >>> rows = read_comm_rows(comm_file)  # doctest: +SKIP
+    >>> rows[0].line_number, rows[0].values["DSN_COMM.station"]  # doctest: +SKIP
+    (3, 'DSS-56')
     """
     text = Path(comm_file).read_bytes().decode(COMM_FILE_ENCODING)
     content_lines = [
@@ -475,6 +487,19 @@ def make_pass_records(
     """Make DSN summary records from comm pass rows, skipping rows that are bad.
 
     Returns the records for the good rows, and the skipped rows with the reason.
+
+    Examples
+    --------
+    >>> def make_row(line_number, bot):
+    ...     values = {
+    ...         "TStart (GMT)": "2024:175:02:00:00.000",
+    ...         "DSN_COMM.bot": bot,
+    ...         "DSN_COMM.eot": "0400",
+    ...     }
+    ...     return CommRow(line_number, "", values)
+    >>> records, skipped_rows = make_pass_records([make_row(3, "0300"), make_row(4, "XX00")])
+    >>> len(records), skipped_rows[0].comm_row.line_number, skipped_rows[0].reason
+    (1, 4, "BOT 'XX00' is not an HHMM time")
     """
     records = []
     skipped_rows = []
@@ -513,11 +538,17 @@ def format_skipped_row(comm_file: Path, skipped_row: SkippedRow, dsn_type: str) 
     """Format the log message for a skipped comm pass row.
 
     It gives where the row is in the comm file, what identifies the event in iFOT,
-    why it was skipped, and the raw row, e.g.::
+    why it was skipped, and the raw row with non-printing characters escaped.
 
-        skipped comm pass at .../comm/2026:357:12:00:00.000.rdb line 7
-          (iFOT DSN_COMM event TStart 2026:356:02:35:00.000, station DSS-36): BOT ...
-          row: DSN Comm Time	2026:356:02:35:00.000	...
+    Examples
+    --------
+    >>> values = {"TStart (GMT)": "2026:356:02:35", "DSN_COMM.station": "DSS-36"}
+    >>> comm_row = CommRow(7, "DSN Comm Time 2026:356:02:35 XX20", values)
+    >>> skipped_row = SkippedRow(comm_row, "BOT 'XX20' is not an HHMM time")
+    >>> print(format_skipped_row(Path("comm.rdb"), skipped_row, "DSN_COMM"))
+    skipped comm pass at comm.rdb line 7
+      (iFOT DSN_COMM event TStart 2026:356:02:35, station DSS-36): BOT 'XX20' is not an HHMM time
+      row: DSN Comm Time 2026:356:02:35 XX20
     """
     comm_row = skipped_row.comm_row
     tstart = comm_row.values.get("TStart (GMT)") or "?"
@@ -535,11 +566,37 @@ def format_skipped_row(comm_file: Path, skipped_row: SkippedRow, dsn_type: str) 
 # ---------------------------------------------------------------------------------
 
 
+def column_width(table_format: str) -> int:
+    """Return the width of a text-table column from its printf-style format.
+
+    Examples
+    --------
+    >>> column_width(" %-25s")
+    25
+    """
+    return len(table_format.strip() % "")
+
+
 def format_text_table(records: list[DsnRecord]) -> str:
     """Format records as the human-readable text table of ``dsn_summary.dat``.
 
     The table has a header line of labels, a line of dashes, then one line per comm
     pass. Every column is followed by a space, as in the Perl output.
+
+    Examples
+    --------
+    >>> row = {
+    ...     "TStart (GMT)": "2024:175:02:00:00.000",
+    ...     "DSN_COMM.sched_support_time": "175/0200-0415",
+    ...     "DSN_COMM.bot": "0300",
+    ...     "DSN_COMM.eot": "0400",
+    ...     "DSN_COMM.station": "DSS-24",
+    ... }
+    >>> lines = format_text_table([make_pass_record(row)]).splitlines()
+    >>> len(lines)
+    3
+    >>> lines[2][:32]
+    '175/0200-0415   0300 0400 DSS-24'
     """
     table_fields = [
         output_field for output_field in OUTPUT_FIELDS if output_field.in_text_table
@@ -554,10 +611,7 @@ def format_text_table(records: list[DsnRecord]) -> str:
 
     label_line = format_line([output_field.label for output_field in table_fields])
     dash_line = format_line(
-        [
-            "-" * int(re.search(r"\d+", output_field.table_format).group())
-            for output_field in table_fields
-        ]
+        ["-" * column_width(output_field.table_format) for output_field in table_fields]
     )
     record_lines = [
         format_line(
@@ -625,7 +679,7 @@ def format_perl_string(value: str) -> str:
     return f"'{escaped}'"
 
 
-def format_perl_value(value: list | dict | str, column: int) -> str:
+def format_perl_value(value: PerlValue, column: int) -> str:
     """Format a value as Perl ``Data::Dumper`` does with its default ``Indent = 2``.
 
     ``column`` is the column at which the value starts. Nested items are indented
@@ -666,6 +720,18 @@ def format_perl_dump(records: list[DsnRecord]) -> str:
     """Format records as Perl ``Data::Dumper`` output (``dsn_summary.dmp``).
 
     Perl code can read the file with ``my $VAR1; eval $file_contents;``.
+
+    Examples
+    --------
+    >>> print(format_perl_dump([{"bot": {"label": "BOT", "value": "0300"}}]), end="")
+    $VAR1 = [
+              {
+                'bot' => {
+                           'label' => 'BOT',
+                           'value' => '0300'
+                         }
+              }
+            ];
     """
     prefix = "$VAR1 = "
     return prefix + format_perl_value(records, len(prefix)) + ";\n"
@@ -700,7 +766,7 @@ def format_xml_string(value: str) -> str:
     return f"<str>{escaped}</str>"
 
 
-def format_xml_lines(value: dict | str, depth: int) -> list[str]:
+def format_xml_lines(value: XmlValue, depth: int) -> list[str]:
     """Format a value as indented Data::DumpXML lines (one space per depth level)."""
     if isinstance(value, str):
         return [" " * depth + format_xml_string(value)]
@@ -713,7 +779,27 @@ def format_xml_lines(value: dict | str, depth: int) -> list[str]:
 
 
 def format_xml(records: list[DsnRecord]) -> str:
-    """Format records as XML in the layout of Perl ``Data::DumpXML``."""
+    """Format records as XML in the layout of Perl ``Data::DumpXML``.
+
+    Examples
+    --------
+    >>> xml_text = format_xml([{"bot": {"label": "BOT", "value": "0300"}}])
+    >>> print("\\n".join(xml_text.splitlines()[3:]))
+     <ref>
+      <hash>
+       <key>bot</key>
+        <ref>
+         <hash>
+          <key>label</key>
+           <str>BOT</str>
+          <key>value</key>
+           <str>0300</str>
+         </hash>
+        </ref>
+      </hash>
+     </ref>
+    </data>
+    """
     record_lines = [
         line for record in records for line in format_xml_lines(record, depth=1)
     ]
@@ -767,6 +853,13 @@ def write_summary_files(records: list[DsnRecord], out_dirs: list[Path]) -> list[
     """Write every output format of the DSN summary to each of ``out_dirs``.
 
     Returns the paths written.
+
+    Examples
+    --------
+    >>> out_dirs = [Path("/tmp/dsn_summary_a"), Path("/tmp/dsn_summary_b")]
+    >>> written_paths = write_summary_files(records, out_dirs)  # doctest: +SKIP
+    >>> [path.name for path in written_paths[:4]]  # doctest: +SKIP
+    ['dsn_summary.dat', 'dsn_summary.yaml', 'dsn_summary.dmp', 'dsn_summary.xml']
     """
     file_texts = {
         f"{OUTPUT_FILE_STEM}.{extension}": formatter(records)
@@ -822,6 +915,16 @@ def make_dsn_summary(
     ValueError
         If the comm events file has no header, or lacks the TStart (GMT), BOT or EOT
         column.
+
+    Examples
+    --------
+    >>> result = make_dsn_summary(  # doctest: +SKIP
+    ...     comm_dir=Path("/proj/sot/ska3/flight/data/arc3/iFOT_events/comm"),
+    ...     out_dirs=[Path("/tmp/dsn_summary")],
+    ...     current_unix_time=time.time(),
+    ... )
+    >>> len(result.skipped_rows)  # doctest: +SKIP
+    0
     """
     comm_file = find_latest_comm_file(comm_dir)
     logger.info("Reading %s", comm_file)
