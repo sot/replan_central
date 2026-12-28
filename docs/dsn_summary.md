@@ -478,3 +478,28 @@ Perl files byte for byte and that `.yaml` loads to the same values. Other tests 
 the input rules, day and year rollover, the daylight-saving quirk, the character
 positions `make_timeline.py` relies on, the empty schedule, and the failure exit
 codes. If `perl` is installed, a test also checks that Perl can load the `.dmp`.
+
+### Functional checks with real data
+
+Two scripts in `validate/` run the command and the job watch end to end. Both use
+the replan_central code of the checkout they are in and write only to `--work-dir`.
+
+- `validate/replay_dsn_summary.py` runs every comm file in a folder through the
+  command, one at a time, with "now" at that file's query time. It reports any run
+  that does not exit 0 cleanly, and checks each run's outputs (`.dat` line widths,
+  YAML values are strings, the same number of passes in `.dat`, `.yaml` and, with
+  Perl, `.dmp`). On HEAD, point it at the 5 days of files arc keeps:
+
+  ```bash
+  python validate/replay_dsn_summary.py --comm-dir $SKA/data/arc3/iFOT_events/comm --work-dir /tmp/dsn_replay
+  ```
+
+- `validate/dsn_hourly_watch_scenarios.py` runs the sot/jobwatch hourly mta report
+  (from a jobwatch checkout) on a fake `$SKA` tree in five scenarios (good, empty
+  schedule, half-written YAML, YAML 3 hours old, empty iFOT folder) and checks that
+  each fails exactly the expected check without crashing the report. No email is
+  sent. It needs network access for the report's checks of the live web pages.
+
+  ```bash
+  python validate/dsn_hourly_watch_scenarios.py --jobwatch-dir ~/git/jobwatch --work-dir /tmp/dsn_hourly_watch
+  ```
