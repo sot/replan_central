@@ -42,17 +42,21 @@ def main():
     ).split()
     data_colnames = ("destat de1 de4 pstat p1 p3 p5 p6 p7").split()
 
+    # Data lines start with the year; everything else (":Data_list:", ":Created:"
+    # and "#" lines) is header. Counting header lines instead dropped the first row.
+    data_lines = [line for line in urldat.splitlines() if line[:1].isdigit()]
+    if not data_lines:
+        print("Warning: malformed ACE data: no data lines in the feed")
+        sys.exit(0)
     try:
-        dat = ascii.read(
-            urldat, guess=False, format="no_header", data_start=3, names=colnames
-        )
+        dat = ascii.read(data_lines, guess=False, format="no_header", names=colnames)
     except Exception as err:
         print(("Warning: malformed ACE data so table read failed: {}".format(err)))
         sys.exit(0)
 
     # Strip up to two rows at the end if any values are bad (i.e. negative)
     for _ in range(2):
-        if any(dat[name][-1] < 0 for name in data_colnames):
+        if len(dat) > 0 and any(dat[name][-1] < 0 for name in data_colnames):
             dat = dat[:-1]
 
     mjd = dat["mjd"] + dat["secs"] / 86400.0

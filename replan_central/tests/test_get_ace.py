@@ -38,13 +38,6 @@ def read_h5(h5_path: Path) -> np.ndarray:
         return h5.root.data.read()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "get_ace.py bug: ascii.read(data_start=3) skips the first data row, because "
-        "the feed has only two non-comment header lines (:Data_list:, :Created:)"
-    ),
-)
 def test_main_creates_h5_without_trailing_bad_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -101,14 +94,6 @@ def test_main_url_failure_exits_quietly(
     assert not (tmp_path / "ACE.h5").exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=IndexError,
-    reason=(
-        "get_ace.py bug: a feed that parses to zero rows crashes with IndexError in the "
-        "trailing bad-row check instead of a Warning and exit 0"
-    ),
-)
 def test_main_malformed_feed_exits_quietly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -116,3 +101,15 @@ def test_main_malformed_feed_exits_quietly(
         run_main(monkeypatch, tmp_path / "ACE.h5", b"<html>not the feed</html>\n")
     assert exit_info.value.code == 0
     assert "Warning: malformed ACE data" in capsys.readouterr().out
+
+
+def test_main_feed_with_only_bad_rows_adds_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dropping the trailing bad rows can leave nothing; that must not crash."""
+    lines = SAMPLE_PATH.read_text().splitlines()
+    header = [line for line in lines if not line[:1].isdigit()]
+    bad_rows = [line for line in sample_data_lines() if "-1.00e+05" in line][:1]
+    h5_path = tmp_path / "ACE.h5"
+    run_main(monkeypatch, h5_path, ("\n".join(header + bad_rows) + "\n").encode())
+    assert len(read_h5(h5_path)) == 0
