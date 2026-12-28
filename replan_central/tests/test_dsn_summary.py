@@ -805,3 +805,19 @@ def test_main_overwrites_existing_outputs_in_place(
     assert exit_code == 0
     assert dat_path.stat().st_ino == inode_before
     assert hard_link_path.read_bytes().decode("latin-1") == read_expected("dat")
+
+
+def test_main_has_no_timezone_option(comm_dir: Path, tmp_path: Path) -> None:
+    """The local time zone is fixed (US Eastern), as in the Perl; it is not an option."""
+    with pytest.raises(SystemExit) as exit_info:
+        main(
+            [
+                "--comm-dir",
+                str(comm_dir),
+                "--out-dir",
+                str(tmp_path / "out"),
+                "--timezone",
+                "UTC",
+            ]
+        )
+    assert exit_info.value.code == 2

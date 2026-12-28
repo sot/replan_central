@@ -78,7 +78,9 @@ UTC = timezone.utc
 SECONDS_PER_DAY = 86400
 
 DEFAULT_DSN_TYPE = "DSN_COMM"
-DEFAULT_TIMEZONE = "America/New_York"
+# Time zone of the 'Track time (local)' field: US Eastern, the zone of the HEAD
+# servers the Perl ran on and of the readers (make_timeline shows EST/EDT).
+LOCAL_TIMEZONE = "America/New_York"
 
 OUTPUT_FILE_STEM = "dsn_summary"
 OUTPUT_ENCODING = "latin-1"
@@ -392,7 +394,7 @@ def track_unix_time(hhmm: str, support_start_date: str) -> float:
 def make_pass_record(
     row: dict[str, str],
     dsn_type: str = DEFAULT_DSN_TYPE,
-    local_timezone: str = DEFAULT_TIMEZONE,
+    local_timezone: str = LOCAL_TIMEZONE,
 ) -> DsnRecord:
     """Make a DSN summary record for one comm pass row from an iFOT comm file.
 
@@ -468,7 +470,7 @@ def make_pass_record(
 def make_pass_records(
     comm_rows: list[CommRow],
     dsn_type: str = DEFAULT_DSN_TYPE,
-    local_timezone: str = DEFAULT_TIMEZONE,
+    local_timezone: str = LOCAL_TIMEZONE,
 ) -> tuple[list[DsnRecord], list[SkippedRow]]:
     """Make DSN summary records from comm pass rows, skipping rows that are bad.
 
@@ -804,7 +806,7 @@ def make_dsn_summary(
     max_age_days: float = 1.0,
     allow_stale: bool = False,
     dsn_type: str = DEFAULT_DSN_TYPE,
-    local_timezone: str = DEFAULT_TIMEZONE,
+    local_timezone: str = LOCAL_TIMEZONE,
 ) -> DsnSummaryResult:
     """Make the DSN summary from the latest comm events file and write the outputs.
 
@@ -931,11 +933,6 @@ def get_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--timezone",
-        default=DEFAULT_TIMEZONE,
-        help="Time zone for the 'Track time (local)' column (default: %(default)s)",
-    )
-    parser.add_argument(
         "--log-level",
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -971,7 +968,6 @@ def main(sys_args: list[str] | None = None) -> int:
             max_age_days=args.max_age,
             allow_stale=args.allow_stale,
             dsn_type=args.dsn_type,
-            local_timezone=args.timezone,
         )
     except (OSError, ValueError) as error:
         logger.error("%s", error)

@@ -56,7 +56,6 @@ replan-central-dsn-summary --help
 | `--allow-stale` | off | Log a warning and carry on instead of failing on an old comm file |
 | `--date DATE` | now | "Now" for the age check, in any CxoTime format |
 | `--dsn-type NAME` | `DSN_COMM` | iFOT table name that prefixes the input columns (`DSN_COMM` or `PASSPLAN`) |
-| `--timezone ZONE` | `America/New_York` | Time zone for the "Track time (local)" field |
 | `--log-level LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 
 `--comm-dir` and `--out-dir` default to folders under `$SKA`. If `SKA` is not set,
@@ -170,9 +169,9 @@ a bad row: the run fails and nothing is written.
   would put it before the support start. For example, support starting 2026:363
   23:50 with BOT `0035` gives BOT 2026:364 00:35. This also rolls over year ends
   (2026:365 to 2027:001) and leap days (2024:366).
-- **Local time.** `track_local` converts BOT and EOT to `--timezone` (default
-  `America/New_York`, the zone of the HEAD servers). The zone name and date shown are
-  those at BOT.
+- **Local time.** `track_local` converts BOT and EOT to US Eastern time
+  (`America/New_York`, fixed in the code as `LOCAL_TIMEZONE`). The zone name (EST or
+  EDT) and date shown are those at BOT.
 - **Daylight saving quirk** (same as the Perl): around the switch from daylight to
   standard time, BOT and EOT can show the same local time. On 2026 Nov 1, a track
   from 05:30 to 06:30 UTC shows as `0130-0130 EDT, Sun  1 Nov`.
@@ -233,7 +232,7 @@ a `label` (the column title) and a `value`, and every value is text.
 | `station` | Station | DSN station; characters 4-5 are the antenna number | `DSS-23` | yes |
 | `site` | Site | DSN complex | `GOLDSTONE` | yes |
 | `lga` | LGA | Low-gain antenna field; normally a non-breaking space (empty in `.yaml`) | `\xa0` | no |
-| `track_local` | Track time (local) | `HHMM-HHMM ZZZ, Ddd dd Mmm` in `--timezone`; day of month space-padded to 2 characters | `1415-1515 EST, Sun 20 Dec` | yes |
+| `track_local` | Track time (local) | `HHMM-HHMM ZZZ, Ddd dd Mmm` in US Eastern time; day of month space-padded to 2 characters | `1415-1515 EST, Sun 20 Dec` | yes |
 | `bot_year_day` | BOT year | BOT as `YYYY DOY.fff`, UTC, 3-decimal fraction of a day | `2026 354.802` | yes |
 | `eot_year_day` | EOT year | EOT, same format | `2026 354.844` | yes |
 | `bot_date` | BOT date | BOT as `YYYY:DOY:HH:MM:SS.sss` UTC | `2026:354:19:15:00.000` | no |
@@ -407,8 +406,8 @@ In addition:
   printed it as `0000` and carried on, giving a wrong pass time with no alert.
 - The default input folder is `$SKA/data/arc3/iFOT_events/comm` (Ska3 arc); the Perl
   read `$SKA/data/arc/iFOT_events/comm`.
-- The local time zone is set by `--timezone` (default `America/New_York`) rather
-  than taken from the host.
+- The local time zone is fixed as US Eastern (`America/New_York`) rather than taken
+  from the host's time zone setting.
 - The Perl `-test` option is replaced by `--allow-stale`; the outputs are not
   printed.
 - It runs as a step of the `arc` task (every 10 minutes, right after the comm file
