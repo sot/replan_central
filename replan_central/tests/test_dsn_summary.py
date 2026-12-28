@@ -731,7 +731,7 @@ def test_docs_dat_column_positions_match_code() -> None:
     computed = {}
     position = 0
     for output_field in OUTPUT_FIELDS:
-        if not output_field.in_text_table:
+        if output_field.table_format is None:
             continue
         start = position + (1 if output_field.table_format.startswith(" ") else 0)
         end = start + column_width(output_field.table_format)

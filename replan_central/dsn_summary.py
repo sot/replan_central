@@ -133,44 +133,37 @@ class SkippedRow(NamedTuple):
     reason: str
 
 
-class DsnSummaryResult(NamedTuple):
-    """What a DSN summary run wrote and which comm pass rows it skipped."""
-
-    written_paths: list[Path]
-    skipped_rows: list[SkippedRow]
-
-
 class OutputField(NamedTuple):
     """Definition of one field of a DSN summary record.
 
     ``table_format`` is the printf-style format for the field's column in the text
-    table (``dsn_summary.dat``); fields with ``in_text_table`` false are left out of
-    the table but kept in the other output formats.
+    table (``dsn_summary.dat``). Fields without one (None) are left out of the table
+    but kept in the other output formats.
     """
 
     name: str
     label: str
-    table_format: str
-    in_text_table: bool = True
+    table_format: str | None = None
 
 
-# Order of the columns in the text table. Matches dsn_summary.pl.
+# The record fields, in the order of dsn_summary.pl. Those with a table_format are
+# the columns of the text table, in this order.
 OUTPUT_FIELDS = (
     OutputField("sched_support_time", "Support (GMT)", "%-15s"),
     OutputField("bot", "BOT", "%-4s"),
     OutputField("eot", "EOT", "%-4s"),
-    OutputField("activity", "Activity", "%-10s", in_text_table=False),
-    OutputField("soe", "SOE", "%-4s", in_text_table=False),
+    OutputField("activity", "Activity"),
+    OutputField("soe", "SOE"),
     OutputField("station", "Station", "%-9s"),
     OutputField("site", "Site", "%-9s"),
-    OutputField("lga", "LGA", "%4s", in_text_table=False),
+    OutputField("lga", "LGA"),
     OutputField("track_local", "Track time (local)", " %-25s"),
     OutputField("bot_year_day", "BOT year", " %-13s"),
     OutputField("eot_year_day", "EOT year", " %-13s"),
-    OutputField("bot_date", "BOT date", " %-13s", in_text_table=False),
-    OutputField("eot_date", "EOT date", " %-13s", in_text_table=False),
-    OutputField("bot_time", "BOT time", " %-13s", in_text_table=False),
-    OutputField("eot_time", "EOT time", " %-13s", in_text_table=False),
+    OutputField("bot_date", "BOT date"),
+    OutputField("eot_date", "EOT date"),
+    OutputField("bot_time", "BOT time"),
+    OutputField("eot_time", "EOT time"),
 )
 
 
@@ -283,7 +276,8 @@ def read_comm_rows(
 
     Examples
     --------
-    >>> comm_file = "$SKA/data/arc3/iFOT_events/comm/2024:177:12:30:00.000.rdb"
+    >>> comm_dir = Path(os.environ["SKA"], "data", "arc3", "iFOT_events", "comm")
+    >>> comm_file = comm_dir / "2024:177:12:30:00.000.rdb"
     >>> rows = read_comm_rows(comm_file)  # doctest: +SKIP
     >>> rows[0].line_number, rows[0].values["DSN_COMM.station"]  # doctest: +SKIP
     (3, 'DSS-56')
@@ -603,7 +597,9 @@ def format_text_table(records: list[DsnRecord]) -> str:
     '175/0200-0415   0300 0400 DSS-24'
     """
     table_fields = [
-        output_field for output_field in OUTPUT_FIELDS if output_field.in_text_table
+        output_field
+        for output_field in OUTPUT_FIELDS
+        if output_field.table_format is not None
     ]
 
     def format_line(values: list[str]) -> str:
@@ -903,11 +899,11 @@ def make_dsn_summary(
     max_age_days: float = 1.0,
     allow_stale: bool = False,
     dsn_type: str = DEFAULT_DSN_TYPE,
-) -> DsnSummaryResult:
+) -> list[SkippedRow]:
     """Make the DSN summary from the latest comm events file and write the outputs.
 
     Bad comm pass rows are skipped, each logged as an error, and the summary is
-    written from the remaining rows. Returns the paths written and the rows skipped.
+    written from the remaining rows. Returns the rows skipped (empty if none).
 
     Raises
     ------
@@ -921,12 +917,12 @@ def make_dsn_summary(
 
     Examples
     --------
-    >>> result = make_dsn_summary(  # doctest: +SKIP
+    >>> skipped_rows = make_dsn_summary(  # doctest: +SKIP
     ...     comm_dir=Path("/proj/sot/ska3/flight/data/arc3/iFOT_events/comm"),
     ...     out_dirs=[Path("/tmp/dsn_summary")],
     ...     current_unix_time=time.time(),
     ... )
-    >>> len(result.skipped_rows)  # doctest: +SKIP
+    >>> len(skipped_rows)  # doctest: +SKIP
     0
     """
     comm_file = find_latest_comm_file(comm_dir)
@@ -943,7 +939,7 @@ def make_dsn_summary(
     records, skipped_rows = make_pass_records(comm_rows, dsn_type=dsn_type)
     for skipped_row in skipped_rows:
         logger.error("%s", format_skipped_row(comm_file, skipped_row, dsn_type))
-    written_paths = write_summary_files(records, out_dirs)
+    write_summary_files(records, out_dirs)
     logger.info(
         "Wrote %d comm passes to %s",
         len(records),
@@ -954,7 +950,7 @@ def make_dsn_summary(
         # always be passes ahead. The hourly job watch alerts on this condition
         # (sot/jobwatch DSN checks, merged at cutover).
         logger.warning("no upcoming DSN comm in %s", comm_file)
-    return DsnSummaryResult(written_paths, skipped_rows)
+    return skipped_rows
 
 
 def split_out_dirs(out_dir_args: list[str]) -> list[Path]:
@@ -1066,7 +1062,7 @@ def main(sys_args: list[str] | None = None) -> int:
 
     current_unix_time = date_to_unix_time(args.date) if args.date else time.time()
     try:
-        result = make_dsn_summary(
+        skipped_rows = make_dsn_summary(
             comm_dir=comm_dir,
             out_dirs=out_dirs,
             current_unix_time=current_unix_time,
@@ -1078,7 +1074,7 @@ def main(sys_args: list[str] | None = None) -> int:
         logger.error("%s", error)
         return 1
     # Skipped rows are already logged; fail so task_schedule sends an alert.
-    return 1 if result.skipped_rows else 0
+    return 1 if skipped_rows else 0
 
 
 if __name__ == "__main__":
