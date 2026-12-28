@@ -356,20 +356,18 @@ def format_doy_date(unix_time: float) -> str:
     return f"{utc_datetime:%Y:%j:%H:%M:%S}.{milliseconds:03d}"
 
 
-def format_track_local(
-    bot_unix_time: float, eot_unix_time: float, local_timezone: str
-) -> str:
-    """Format the track BOT/EOT as local time, e.g. ``1550-1650 EDT, Sat 22 Jun``.
+def format_track_local(bot_unix_time: float, eot_unix_time: float) -> str:
+    """Format the track BOT/EOT in US Eastern time, e.g. ``1550-1650 EDT, Sat 22 Jun``.
 
     ``make_timeline.py`` slices this string at fixed character positions, so the day
     of month is space-padded to two characters.
 
     Examples
     --------
-    >>> format_track_local(1719085800.0, 1719089400.0, "America/New_York")
+    >>> format_track_local(1719085800.0, 1719089400.0)
     '1550-1650 EDT, Sat 22 Jun'
     """
-    zone = ZoneInfo(local_timezone)
+    zone = ZoneInfo(LOCAL_TIMEZONE)
     bot_local = datetime.fromtimestamp(bot_unix_time, tz=zone)
     eot_local = datetime.fromtimestamp(eot_unix_time, tz=zone)
     return (
@@ -416,7 +414,6 @@ def track_unix_time(hhmm: str, support_start_date: str) -> float:
 def make_pass_record(
     row: dict[str, str],
     dsn_type: str = DEFAULT_DSN_TYPE,
-    local_timezone: str = LOCAL_TIMEZONE,
 ) -> DsnRecord:
     """Make a DSN summary record for one comm pass row from an iFOT comm file.
 
@@ -427,8 +424,6 @@ def make_pass_record(
     dsn_type : str
         iFOT table the columns come from, i.e. the column name prefix: ``DSN_COMM``
         or ``PASSPLAN``.
-    local_timezone : str
-        IANA time zone name for the ``track_local`` field.
 
     Returns
     -------
@@ -481,7 +476,7 @@ def make_pass_record(
         computed_values[f"{track}_date"] = format_doy_date(unix_time)
         computed_values[f"{track}_time"] = format_perl_number(unix_time)
     computed_values["track_local"] = format_track_local(
-        track_unix_times["bot"], track_unix_times["eot"], local_timezone
+        track_unix_times["bot"], track_unix_times["eot"]
     )
 
     return {
@@ -496,7 +491,6 @@ def make_pass_record(
 def make_pass_records(
     comm_rows: list[CommRow],
     dsn_type: str = DEFAULT_DSN_TYPE,
-    local_timezone: str = LOCAL_TIMEZONE,
 ) -> tuple[list[DsnRecord], list[SkippedRow]]:
     """Make DSN summary records from comm pass rows, skipping rows that are bad.
 
@@ -522,11 +516,7 @@ def make_pass_records(
             skipped_rows.append(SkippedRow(comm_row, comm_row.problem))
             continue
         try:
-            records.append(
-                make_pass_record(
-                    comm_row.values, dsn_type=dsn_type, local_timezone=local_timezone
-                )
-            )
+            records.append(make_pass_record(comm_row.values, dsn_type=dsn_type))
         except ValueError as error:
             skipped_rows.append(SkippedRow(comm_row, str(error)))
     return records, skipped_rows
@@ -913,7 +903,6 @@ def make_dsn_summary(
     max_age_days: float = 1.0,
     allow_stale: bool = False,
     dsn_type: str = DEFAULT_DSN_TYPE,
-    local_timezone: str = LOCAL_TIMEZONE,
 ) -> DsnSummaryResult:
     """Make the DSN summary from the latest comm events file and write the outputs.
 
@@ -951,9 +940,7 @@ def make_dsn_summary(
 
     required_columns = ("TStart (GMT)", f"{dsn_type}.bot", f"{dsn_type}.eot")
     comm_rows = read_comm_rows(comm_file, required_columns=required_columns)
-    records, skipped_rows = make_pass_records(
-        comm_rows, dsn_type=dsn_type, local_timezone=local_timezone
-    )
+    records, skipped_rows = make_pass_records(comm_rows, dsn_type=dsn_type)
     for skipped_row in skipped_rows:
         logger.error("%s", format_skipped_row(comm_file, skipped_row, dsn_type))
     written_paths = write_summary_files(records, out_dirs)

@@ -69,7 +69,7 @@ def read_expected(extension: str) -> str:
     return (EXPECTED_DIR / f"dsn_summary.{extension}").read_bytes().decode("latin-1")
 
 
-def load_perl_yaml_values() -> list:
+def load_perl_yaml_values() -> list[DsnRecord]:
     """Load the Perl-written YAML with every value as the string Perl meant."""
     return yaml.load(read_expected("yaml"), Loader=yaml.BaseLoader)
 
@@ -312,12 +312,6 @@ def test_make_pass_record_zero_pads_bot_eot() -> None:
     assert values["bot_date"] == "2024:175:03:00:00.000"
 
 
-def test_make_pass_record_other_timezone() -> None:
-    row = make_row("2024:175:02:00:00.000", bot="0300", eot="0400")
-    values = record_values(make_pass_record(row, local_timezone="UTC"))
-    assert values["track_local"] == "0300-0400 UTC, Sun 23 Jun"
-
-
 def test_make_pass_record_passplan_columns() -> None:
     row = make_row("2024:175:02:00:00.000", bot="0300", eot="0400", prefix="PASSPLAN")
     values = record_values(make_pass_record(row, dsn_type="PASSPLAN"))
@@ -539,13 +533,6 @@ def test_main_requires_ska_without_options(monkeypatch: pytest.MonkeyPatch) -> N
     assert exit_info.value.code == 2
 
 
-def test_main_has_no_timezone_option(comm_dir: Path, tmp_path: Path) -> None:
-    """The local time zone is fixed (US Eastern), as in the Perl; it is not an option."""
-    with pytest.raises(SystemExit) as exit_info:
-        run_main(comm_dir, tmp_path / "out", "--timezone", "UTC")
-    assert exit_info.value.code == 2
-
-
 def test_main_warns_when_no_upcoming_comm(
     comm_dir: Path, tmp_path: Path, dsn_log: pytest.LogCaptureFixture
 ) -> None:
@@ -628,6 +615,7 @@ def test_main_skips_bad_row_writes_rest_and_fails(
 
     # The other 25 passes are written
     expected_values = load_perl_yaml_values()
+    # Records are numbered from 0; file line 3 (after the 2 header lines) is the first
     del expected_values[BAD_ROW_LINE_NUMBER - 3]
     written = yaml.safe_load((out_dir / "dsn_summary.yaml").read_text())
     assert written == expected_values
@@ -750,3 +738,25 @@ def test_docs_dat_column_positions_match_code() -> None:
         computed[output_field.label] = f"{start}:{end}"
         position = end + 1  # Every column is followed by one space
     assert documented == computed
+
+
+def test_successful_run_log_passes_arc_log_check(
+    comm_dir: Path, tmp_path: Path, dsn_log: pytest.LogCaptureFixture
+) -> None:
+    """A good run logs nothing that the arc task's daily log check reports.
+
+    The patterns are those in replan_central/task_schedule.cfg for arc.log.
+    """
+    arc_log_check_patterns = [
+        "uninitialized value",
+        "(?<!Program caused arithmetic )error",
+        r"warning(?!:\s+\d+\s)",
+        "fatal",
+        "undefined value",
+        "failed",
+    ]
+    assert run_main(comm_dir, tmp_path / "out") == 0
+    assert dsn_log.messages  # The run does log (INFO lines)
+    for message in dsn_log.messages:
+        for pattern in arc_log_check_patterns:
+            assert not re.search(pattern, message, re.IGNORECASE), (pattern, message)
