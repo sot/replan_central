@@ -135,8 +135,9 @@ which is kept: only ASCII whitespace is stripped.
 
 A comm pass row is skipped when:
 
-- `TStart (GMT)` is not a `YYYY:DOY:HH:MM[:SS[.sss]]` date;
-- BOT or EOT is not an `HHMM` time (1 to 4 digits);
+- `TStart (GMT)` is not a valid `YYYY:DOY:HH:MM[:SS[.sss]]` date (day of year
+  within the year, hour 00-23, minute 00-59);
+- BOT or EOT is not an `HHMM` time (1 to 4 digits, hour 00-23, minute 00-59);
 - it has more tab-separated fields than the header has columns.
 
 The summary is still written from the other rows, so readers keep an up-to-date

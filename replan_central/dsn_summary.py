@@ -61,12 +61,13 @@ Typical use, as in ``task_schedule.cfg``::
 
 import argparse
 import base64
+import calendar
 import logging
 import os
 import re
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
@@ -191,9 +192,16 @@ def doy_date_to_unix_time(date: str) -> float:
         raise ValueError(f"cannot parse date {date!r}, expected YYYY:DOY:HH:MM[:SS]")
     year, day_of_year, hour, minute = (int(part) for part in date_parts[:4])
     seconds = float(date_parts[4]) if len(date_parts) == 5 else 0.0
-    start_of_day = datetime.strptime(f"{year:04d}:{day_of_year:03d}", "%Y:%j").replace(
-        tzinfo=UTC
-    )
+    days_in_year = 366 if calendar.isleap(year) else 365
+    if not (
+        1 <= day_of_year <= days_in_year
+        and 0 <= hour < 24
+        and 0 <= minute < 60
+        and 0 <= seconds < 61  # Allows a leap second
+    ):
+        raise ValueError(f"date {date!r} has a day or time out of range")
+    start_of_year = datetime(year, 1, 1, tzinfo=UTC)
+    start_of_day = start_of_year + timedelta(days=day_of_year - 1)
     return start_of_day.timestamp() + hour * 3600 + minute * 60 + seconds
 
 
@@ -395,6 +403,8 @@ def track_unix_time(hhmm: str, support_start_date: str) -> float:
     if not hhmm.isdigit() or len(hhmm) > 4:
         raise ValueError(f"BOT/EOT {hhmm!r} is not an HHMM time")
     hhmm = hhmm.zfill(4)
+    if int(hhmm[:2]) > 23 or int(hhmm[2:]) > 59:
+        raise ValueError(f"BOT/EOT {hhmm!r} is not an HHMM time")
     support_start_unix_time = doy_date_to_unix_time(support_start_date)
     year_doy = support_start_date[:8]
     unix_time = doy_date_to_unix_time(f"{year_doy}:{hhmm[:2]}:{hhmm[2:]}:00")
@@ -448,10 +458,14 @@ def make_pass_record(
         return row.get(f"{dsn_type}.{field_name}", "")
 
     support_start_date = row.get("TStart (GMT)", "")
-    if not DOY_DATE_PATTERN.match(support_start_date):
+    try:
+        if not DOY_DATE_PATTERN.match(support_start_date):
+            raise ValueError("bad format")
+        doy_date_to_unix_time(support_start_date)  # Checks day and time ranges
+    except ValueError:
         raise ValueError(
             f"TStart (GMT) {support_start_date!r} is not a YYYY:DOY:HH:MM:SS date"
-        )
+        ) from None
     computed_values = {}
     track_unix_times = {}
     for track in ("bot", "eot"):

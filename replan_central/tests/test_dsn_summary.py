@@ -325,9 +325,22 @@ def test_make_pass_record_passplan_columns() -> None:
     assert values["bot"] == "0300"
 
 
-def test_make_pass_record_bad_bot_raises() -> None:
-    row = make_row("2024:175:02:00:00.000", bot="03:00", eot="0400")
-    with pytest.raises(ValueError, match="BOT"):
+@pytest.mark.parametrize(
+    ("tstart", "bot", "eot", "message"),
+    [
+        ("2024:175:02:00:00.000", "03:00", "0400", "BOT '03:00' is not an HHMM time"),
+        ("2024:175:02:00:00.000", "2575", "0400", "BOT '2575' is not an HHMM time"),
+        ("2024:175:02:00:00.000", "0300", "9999", "EOT '9999' is not an HHMM time"),
+        ("2024:175:99:30", "0300", "0400", "TStart (GMT) '2024:175:99:30' is not a"),
+        ("2024:367:02:00", "0300", "0400", "TStart (GMT) '2024:367:02:00' is not a"),
+    ],
+    ids=["BOT not digits", "BOT hour 25", "EOT minute 99", "TStart hour 99", "day 367"],
+)
+def test_make_pass_record_bad_times_raise(
+    tstart: str, bot: str, eot: str, message: str
+) -> None:
+    row = make_row(tstart, bot=bot, eot=eot)
+    with pytest.raises(ValueError, match=re.escape(message)):
         make_pass_record(row)
 
 
