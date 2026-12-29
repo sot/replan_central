@@ -58,6 +58,10 @@ def main():
     for _ in range(2):
         if len(dat) > 0 and any(dat[name][-1] < 0 for name in data_colnames):
             dat = dat[:-1]
+    if len(dat) == 0:
+        # Stop before opening ACE.h5, so an all-bad feed can't create an empty table
+        print("Warning: no usable ACE data rows in the feed")
+        sys.exit(0)
 
     mjd = dat["mjd"] + dat["secs"] / 86400.0
 
@@ -70,19 +74,18 @@ def main():
         newdat[colname] = dat[colname]
     newdat["time"] = secs
 
-    h5 = tables.open_file(
+    with tables.open_file(
         args.h5, mode="a", filters=tables.Filters(complevel=5, complib="zlib")
-    )
-    try:
-        table = h5.root.data
-        lasttime = table.col("time")[-1]
-        ok = newdat["time"] > lasttime
-        newdat = newdat[ok]
-        h5.root.data.append(newdat)
-    except tables.NoSuchNodeError:
-        table = h5.create_table(h5.root, "data", newdat, "ACE rates", expectedrows=2e7)
-    h5.root.data.flush()
-    h5.close()
+    ) as h5:
+        if "/data" not in h5:
+            h5.create_table(h5.root, "data", newdat, "ACE rates", expectedrows=2e7)
+        else:
+            table = h5.root.data
+            if len(table) > 0:
+                # Append only rows newer than the archive's last row
+                newdat = newdat[newdat["time"] > table.col("time")[-1]]
+            table.append(newdat)
+        h5.root.data.flush()
 
 
 if __name__ == "__main__":

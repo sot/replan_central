@@ -1,7 +1,8 @@
 """Tests for get_ace: archiving the NOAA ACE EPAM 5-minute feed in ACE.h5.
 
 ``data/ace_epam_5m_sample.txt`` is the real NOAA feed ``ace_epam_5m.txt`` from
-2026-12-28. Its last rows have NOAA's missing-data values (-1.00e+05).
+2026-12-28. Its first 9 rows are good; the 15 after them have NOAA's missing-data
+values (-1.00e+05).
 """
 
 import io
@@ -53,22 +54,37 @@ def test_main_creates_h5_without_trailing_bad_rows(
     assert np.all(np.diff(data["time"]) > 0)
 
 
+def feed_text(data_lines: list[str]) -> bytes:
+    """The sample feed's header lines followed by ``data_lines``."""
+    lines = SAMPLE_PATH.read_text().splitlines()
+    header = [line for line in lines if not line[:1].isdigit()]
+    return ("\n".join(header + data_lines) + "\n").encode()
+
+
+# The sample's first rows are good; every row after them has missing-data values.
+GOOD_ROW_COUNT = sum("-1.00e+05" not in line for line in sample_data_lines())
+assert all("-1.00e+05" not in line for line in sample_data_lines()[:GOOD_ROW_COUNT])
+
+
 def test_main_appends_only_new_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     h5_path = tmp_path / "ACE.h5"
-    lines = SAMPLE_PATH.read_text().splitlines()
-    header = [line for line in lines if not line[:1].isdigit()]
     data_lines = sample_data_lines()
 
-    # First the feed without its last 5 data rows, then the full feed
-    first_feed = "\n".join(header + data_lines[:-5]) + "\n"
-    run_main(monkeypatch, h5_path, first_feed.encode())
+    # First the feed without its last 3 good rows (and the bad rows after them)
+    run_main(monkeypatch, h5_path, feed_text(data_lines[: GOOD_ROW_COUNT - 3]))
     rows_after_first = len(read_h5(h5_path))
+    assert rows_after_first == GOOD_ROW_COUNT - 3
 
+    # Then the full feed: the 3 held-back good rows are appended after them
     run_main(monkeypatch, h5_path, SAMPLE_PATH.read_bytes())
     data = read_h5(h5_path)
-    assert len(data) > rows_after_first
+    held_back_p3 = [
+        float(line.split()[11])
+        for line in data_lines[GOOD_ROW_COUNT - 3 : GOOD_ROW_COUNT]
+    ]
+    assert list(data["p3"][rows_after_first : rows_after_first + 3]) == held_back_p3
     assert np.all(np.diff(data["time"]) > 0)  # Nothing stored twice
 
     # The same data again adds nothing
@@ -103,13 +119,32 @@ def test_main_malformed_feed_exits_quietly(
     assert "Warning: malformed ACE data" in capsys.readouterr().out
 
 
-def test_main_feed_with_only_bad_rows_adds_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_main_feed_with_only_bad_rows_writes_nothing_then_recovers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Dropping the trailing bad rows can leave nothing; that must not crash."""
-    lines = SAMPLE_PATH.read_text().splitlines()
-    header = [line for line in lines if not line[:1].isdigit()]
+    """An all-bad feed must not create an empty archive that breaks later runs."""
     bad_rows = [line for line in sample_data_lines() if "-1.00e+05" in line][:1]
     h5_path = tmp_path / "ACE.h5"
-    run_main(monkeypatch, h5_path, ("\n".join(header + bad_rows) + "\n").encode())
+    with pytest.raises(SystemExit) as exit_info:
+        run_main(monkeypatch, h5_path, feed_text(bad_rows))
+    assert exit_info.value.code == 0
+    assert "Warning: no usable ACE data rows" in capsys.readouterr().out
+    assert not h5_path.exists()
+
+    run_main(monkeypatch, h5_path, SAMPLE_PATH.read_bytes())
+    assert len(read_h5(h5_path)) == len(sample_data_lines()) - 2
+
+
+def test_main_existing_empty_archive_gets_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An archive left with an empty table (by an older version) is filled, not a crash."""
+    full_h5_path = tmp_path / "full.h5"
+    run_main(monkeypatch, full_h5_path, SAMPLE_PATH.read_bytes())
+    h5_path = tmp_path / "ACE.h5"
+    with tables.open_file(h5_path, mode="w") as h5:
+        h5.create_table(h5.root, "data", read_h5(full_h5_path)[:0], "ACE rates")
     assert len(read_h5(h5_path)) == 0
+
+    run_main(monkeypatch, h5_path, SAMPLE_PATH.read_bytes())
+    assert len(read_h5(h5_path)) == len(sample_data_lines()) - 2
