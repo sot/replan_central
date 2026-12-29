@@ -4,6 +4,8 @@ The web site is faked: requests.get returns a page that references an image, and
 the image bytes, so no network access is needed.
 """
 
+import os
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -122,3 +124,33 @@ def test_main_copies_image_to_out_file(
     )
 
     assert out_file.read_bytes() == b"image bytes for AR_CH_20261223.png"
+
+
+def test_main_rewrites_out_file_only_for_a_new_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """solar_flare.png's modification time tells when the image last changed.
+
+    jobwatch checks that time, so re-copying an unchanged image every run would
+    hide an upstream image that has stopped updating.
+    """
+    out_file = tmp_path / "www" / "solar_flare.png"
+    main_args = [
+        "--image-cache-dir",
+        str(tmp_path / "cache"),
+        "--out-file",
+        str(out_file),
+    ]
+    six_days_ago = time.time() - 6 * 86400
+
+    fake_site(monkeypatch, "AR_CH_20261223.png")
+    get_solar_flare_png.main(main_args)
+    os.utime(out_file, (six_days_ago, six_days_ago))
+
+    get_solar_flare_png.main(main_args)  # Same image upstream
+    assert out_file.stat().st_mtime == pytest.approx(six_days_ago)
+
+    fake_site(monkeypatch, "AR_CH_20261224.png")
+    get_solar_flare_png.main(main_args)  # New image upstream
+    assert out_file.read_bytes() == b"image bytes for AR_CH_20261224.png"
+    assert out_file.stat().st_mtime > time.time() - 60
