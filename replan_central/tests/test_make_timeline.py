@@ -232,6 +232,7 @@ def make_dsn_summary_record() -> dict[str, dict[str, str]]:
     return {
         "activity": {"label": "Activity", "value": "TKG PASS"},
         "bot_date": {"label": "BOT date", "value": "2026:357:19:15:00.000"},
+        "eot_date": {"label": "EOT date", "value": "2026:357:20:15:00.000"},
         "site": {"label": "Site", "value": "GOLDSTONE"},
         "station": {"label": "Station", "value": "DSS-24"},
         "track_local": {
@@ -265,24 +266,111 @@ def test_format_next_comm_none() -> None:
     }
 
 
+ONE_RECORD_YAML = """--- #YAML:1.0
+- activity:
+    label: Activity
+    value: TKG PASS
+  bot_date:
+    label: BOT date
+    value: 2026:357:19:15:00.000
+  eot_date:
+    label: EOT date
+    value: 2026:357:20:15:00.000
+  site:
+    label: Site
+    value: GOLDSTONE
+  station:
+    label: Station
+    value: DSS-24
+  track_local:
+    label: Track time (local)
+    value: 1415-1515 EST, Wed 23 Dec
+"""
+
+
 @pytest.mark.parametrize(
     ("file_text", "expected"),
     [
         ("", []),  # Zero-byte file
         ("--- #YAML:1.0\n[]\n", []),  # Empty schedule as written by dsn_summary
-        (
-            "- station:\n    label: Station\n    value: DSS-24\n",
-            [{"station": {"label": "Station", "value": "DSS-24"}}],
-        ),
+        (ONE_RECORD_YAML, [make_dsn_summary_record()]),
     ],
 )
 def test_get_comms(
-    tmp_path: Path, file_text: str, expected: list[dict[str, dict[str, str]]]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture,
+    file_text: str,
+    expected: list[dict[str, dict[str, str]]],
 ) -> None:
     """get_comms always returns a list, so drawing never loops over None."""
     dsn_comms_path = tmp_path / "dsn_summary.yaml"
     dsn_comms_path.write_text(file_text)
     assert make_timeline.get_comms(dsn_comms_path) == expected
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_get_comms_real_file() -> None:
+    """Every pass in a real dsn_summary.yaml is kept."""
+    dsn_comms_path = TEST_DATA_DIR / "dsn_summary" / "expected" / "dsn_summary.yaml"
+    comms = make_timeline.get_comms(dsn_comms_path)
+    assert len(comms) == dsn_comms_path.read_text().count("\n- activity:")
+    assert len(comms) > 0
+
+
+@pytest.mark.parametrize(
+    ("file_text", "expected_count", "message"),
+    [
+        (None, 0, "cannot read DSN comms"),  # Missing file
+        (ONE_RECORD_YAML[:200] + "'unterminated", 0, "cannot read DSN comms"),
+        ("--- #YAML:1.0\nstation: DSS-24\n", 0, "no list of DSN comms in"),
+        (
+            # A complete pass, then one cut off after its first field
+            ONE_RECORD_YAML + "- activity:\n    label: Activity\n    value: TKG\n",
+            1,
+            "skipped 1 incomplete DSN comm",
+        ),
+        (
+            ONE_RECORD_YAML.replace("2026:357:20:15:00.000", "2026:357:2"),
+            0,
+            "skipped 1 incomplete DSN comm",
+        ),
+    ],
+    ids=["missing", "broken-yaml", "not-a-list", "cut-off-pass", "bad-date"],
+)
+def test_get_comms_bad_file(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture,
+    file_text: str | None,
+    expected_count: int,
+    message: str,
+) -> None:
+    """A missing or damaged DSN summary gives a WARNING and the usable passes.
+
+    make_timeline runs before replan-central-dsn-summary in the arc task, so a
+    crash here would also stop the step that rewrites the file.
+    """
+    dsn_comms_path = tmp_path / "dsn_summary.yaml"
+    if file_text is not None:
+        dsn_comms_path.write_text(file_text)
+    comms = make_timeline.get_comms(dsn_comms_path)
+    assert comms == [make_dsn_summary_record()] * expected_count
+    output = capsys.readouterr().out
+    assert f"WARNING: {message}" in output
+    assert str(dsn_comms_path) in output
+
+
+def test_get_comms_truncated_real_file(tmp_path: Path) -> None:
+    """A real file cut off anywhere still gives a list of complete passes."""
+    full_text = (
+        TEST_DATA_DIR / "dsn_summary" / "expected" / "dsn_summary.yaml"
+    ).read_text()
+    dsn_comms_path = tmp_path / "dsn_summary.yaml"
+    for cut in range(0, len(full_text), 251):
+        dsn_comms_path.write_text(full_text[:cut])
+        comms = make_timeline.get_comms(dsn_comms_path)
+        assert all(set(make_timeline.DSN_COMM_FIELDS) <= set(comm) for comm in comms), (
+            cut
+        )
 
 
 def test_get_fmt_dt_docstring_examples() -> None:

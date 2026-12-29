@@ -396,12 +396,58 @@ def get_radzones(now=None):
     return [(x.start, x.stop) for x in radzones]
 
 
+# Fields of each dsn_summary.yaml pass that make_timeline uses (each via "value")
+DSN_COMM_FIELDS = ("activity", "bot_date", "eot_date", "site", "station", "track_local")
+
+
+def is_complete_comm(comm: object) -> bool:
+    """Return True if ``comm`` has every field make_timeline uses, with valid dates."""
+    if not isinstance(comm, dict) or not all(
+        isinstance(comm.get(name), dict) and isinstance(comm[name].get("value"), str)
+        for name in DSN_COMM_FIELDS
+    ):
+        return False
+    try:
+        CxoTime([comm["bot_date"]["value"], comm["eot_date"]["value"]])
+    except ValueError:
+        return False
+    return True
+
+
 def get_comms(dsn_comms_path: str | Path) -> list[dict]:
     """Get the list of comm passes from the DSN summary YAML file.
 
-    Always returns a list: an empty (zero-byte) file gives ``[]`` rather than None.
+    Always returns a list, and never raises for a bad file: make_timeline runs
+    before replan-central-dsn-summary in the arc task, so a crash here would also
+    stop the step that rewrites the file. A zero-byte file or an empty schedule
+    gives ``[]``. A missing or unreadable file, or YAML that is not a list, gives
+    ``[]`` with a WARNING; passes missing a field make_timeline uses (for example
+    the last pass of a file cut off mid-write) are skipped with a WARNING.
+
+    Example::
+
+        >>> ska = os.environ["SKA"]  # doctest: +SKIP
+        >>> dsn_path = Path(ska, "data", "dsn_summary", "dsn_summary.yaml")  # doctest: +SKIP
+        >>> get_comms(dsn_path)[0]["station"]["value"]  # doctest: +SKIP
+        'DSS-24'
     """
-    return yaml.safe_load(Path(dsn_comms_path).read_text()) or []
+    try:
+        comms = yaml.safe_load(Path(dsn_comms_path).read_text())
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        print(f"WARNING: cannot read DSN comms in {dsn_comms_path}: {error}")
+        return []
+    if comms is None:
+        return []
+    if not isinstance(comms, list):
+        print(f"WARNING: no list of DSN comms in {dsn_comms_path}")
+        return []
+    complete_comms = [comm for comm in comms if is_complete_comm(comm)]
+    if len(complete_comms) < len(comms):
+        print(
+            f"WARNING: skipped {len(comms) - len(complete_comms)} incomplete DSN comm"
+            f" pass(es) in {dsn_comms_path}"
+        )
+    return complete_comms
 
 
 def zero_fluence_at_radzone(times, fluence, radzones):
