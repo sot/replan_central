@@ -11,18 +11,12 @@ four formats to each output directory:
 ``dsn_summary.xml``    Perl ``Data::DumpXML`` layout
 =====================  ==================================================
 
-The full reference for the inputs, outputs, field meanings, file layouts and known
-readers of these files is ``docs/dsn_summary.md`` in the replan_central repository.
-Several tools in other teams parse ``dsn_summary.dat`` by character position, so
-check that document before changing any output.
-
-The .dat, .dmp and .xml outputs match the Perl tool's byte for byte so that
-existing readers keep working. The YAML has the same layout and values, but it
-quotes values that a standard YAML reader would otherwise not read as text: Perl
-wrote BOT ``0035`` bare, which ``yaml.safe_load`` reads as the octal number 29, and
-this module writes ``'0035'``. One other intentional change: when a track's BOT/EOT
-rolls over to the next day, the Perl code added 2 s more than a day (for leap
-seconds, which unix time does not count). This module does not.
+Other teams read these files, some by character position, so check them before
+changing any output. Known readers: ``make_timeline.py`` (YAML; slices
+``track_local`` and ``station``), acisops/acispy ``load_review.py``
+(``dsn_summary.dat``, last 4 words), sot/sot-shift-report ``sot_shift.py``
+(``dsn_summary.dat`` from the CXC web, fixed columns) and acisops/RT_Web_Pages
+``acis-P3-fluence.pl`` (``DSN_summary.dat``, first 3 words).
 
 Input
 -----
@@ -50,6 +44,66 @@ Each comm pass becomes a record mapping each output field name to a
 
 The YAML output loads with ``yaml.safe_load`` with every value a string. To read
 older YAML files written by the Perl tool, use :func:`read_dsn_summary`.
+
+Running
+-------
+It is the last ``exec 10`` step of the replan_central ``arc`` task
+(``task_schedule.cfg``), every 10 minutes. All exec counters advance together, so
+it always runs after ``replan-central-get-iFOT-events`` has written the comm file in
+the same run, and being last, its failure skips no other step. An earlier step that
+fails or times out (one 300 s timeout covers the whole run) skips it for that run.
+After any failed step, immediate alert emails for the whole task are muted until
+the 09:30 ``enable_alerts`` step; the daily log check still reports every error.
+
+Exit status and bad rows
+------------------------
+- 0: written. ``WARNING no upcoming DSN comm in <file>`` is logged when no BOT is
+  ahead (the files are still written).
+- 1: one or more bad comm rows. Each is skipped and logged as ``ERROR skipped comm
+  pass at <file> line <n>`` with the iFOT DSN_COMM event (TStart, station), the
+  reason and the raw row; the rest is written. A row is bad if TStart (GMT) is not
+  a valid date, BOT or EOT is not an ``HHMM`` time, or it has a different number of
+  fields than the header has columns.
+- 1, nothing written (existing files kept): every row bad, no comm file or one
+  older than ``--max-age``, no header or RDB type line, or no TStart (GMT), BOT or
+  EOT column. Also 1 if an output can't be written.
+- 2: bad options.
+
+Log lines go to standard error, which task_schedule copies into ``arc.log``.
+
+Monitoring
+----------
+The hourly job watch (sot/jobwatch, ``--jobs=mta``) alerts if ``dsn_summary.yaml``
+is over an hour old or has no pass with BOT in the future. The daily job watch
+checks ``dsn_summary.dat`` in both output folders and the errors in ``arc.log``.
+
+Differences from the Perl
+-------------------------
+- ``.dat``, ``.dmp`` and ``.xml`` match the Perl output byte for byte. The YAML has
+  the same layout and values but quotes values a YAML reader would not read as
+  text: Perl wrote BOT ``0035`` bare, which ``yaml.safe_load`` reads as the octal
+  number 29; this writes ``'0035'``.
+- On BOT/EOT rollover to the next day the Perl added 86402 s; this adds 86400 s.
+- Bad rows are skipped and reported (the Perl wrote a bad BOT/EOT as ``0000`` with
+  no alert), and if every row is bad the existing files are kept.
+- An empty schedule loads as ``[]``, not None.
+- Input is ``$SKA/data/arc3/iFOT_events/comm`` (the Perl read ``data/arc``); local
+  time is fixed as US Eastern; ``--allow-stale`` replaces ``-test``; it runs in the
+  ``arc`` task every 10 minutes instead of as its own hourly task.
+
+Cutover from the Perl task
+--------------------------
+1. Check that flight Ska3 has Python 3.12 or later, that ``$SKA/data/dsn_summary``
+   is the folder the CXC web copy is published from, and that the ``arc`` account
+   can write the existing ``/data/mta4/proj/rac/ops/ephem/dsn_summary.*`` files.
+2. Install this replan_central and restart the ``arc`` task schedule, and at the
+   same time stop the Perl ``dsn_summary`` task (both write the same files).
+3. Deploy the sot/jobwatch hourly DSN checks with it; that change also drops the
+   daily check on the Perl task's log, which stops updating.
+4. Check that the hourly job watch passes and the readers' copies still update.
+
+To roll back, restart the Perl task and remove the ``exec 10 :
+replan-central-dsn-summary`` line from ``task_schedule.cfg``.
 
 Examples
 --------

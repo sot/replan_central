@@ -34,7 +34,6 @@ from replan_central.dsn_summary import (
     DsnRecord,
     StaleCommFileError,
     check_comm_file_age,
-    column_width,
     escape_non_printable,
     find_latest_comm_file,
     format_yaml,
@@ -766,33 +765,6 @@ def test_main_failed_run_leaves_previous_outputs_untouched(
     before = snapshot()
     assert run_main(comm_dir, out_dir, date=COMM_2026_STALE_DATE) == 1
     assert snapshot() == before
-
-
-# ---------------------------------------------------------------------------------
-# Documentation
-# ---------------------------------------------------------------------------------
-
-DOCS_PATH = Path(__file__).parents[2] / "docs" / "dsn_summary.md"
-
-
-@pytest.mark.skipif(not DOCS_PATH.exists(), reason="needs a source checkout with docs/")
-def test_docs_dat_column_positions_match_code() -> None:
-    """docs/dsn_summary.md documents the .dat column positions other teams rely on."""
-    documented = dict(
-        re.findall(
-            r"^\| ([A-Za-z() ]+?) \| `\[(\d+:\d+)\]` \|$", DOCS_PATH.read_text(), re.M
-        )
-    )
-    computed = {}
-    position = 0
-    for output_field in OUTPUT_FIELDS:
-        if output_field.table_format is None:
-            continue
-        start = position + (1 if output_field.table_format.startswith(" ") else 0)
-        end = start + column_width(output_field.table_format)
-        computed[output_field.label] = f"{start}:{end}"
-        position = end + 1  # Every column is followed by one space
-    assert documented == computed
 
 
 def test_successful_run_log_passes_arc_log_check(
