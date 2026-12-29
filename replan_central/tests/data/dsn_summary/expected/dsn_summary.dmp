@@ -1,0 +1,1614 @@
+$VAR1 = [
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1915'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:354:19:15:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797794100'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 354.802'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '2015'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:354:20:15:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797797700'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 354.844'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '354/1830-2030'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-23'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1415-1515 EST, Sun 20 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0300'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:355:03:00:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797822000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 355.125'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0400'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:355:04:00:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797825600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 355.167'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '355/0215-0415'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-65'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2200-2300 EST, Sun 20 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1530'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:355:15:30:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797867000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 355.646'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1630'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:355:16:30:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797870600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 355.688'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '355/1445-1645'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-26'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1030-1130 EST, Mon 21 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '2130'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:355:21:30:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797888600'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 355.896'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '2230'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:355:22:30:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797892200'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 355.938'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '355/2045-2245'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-23'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1630-1730 EST, Mon 21 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0320'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:356:03:20:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797909600'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 356.139'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0420'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:356:04:20:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797913200'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 356.181'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '356/0235-0435'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'CANBERRA'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-36'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2220-2320 EST, Mon 21 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1400'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:356:14:00:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797948000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 356.583'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1500'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:356:15:00:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797951600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 356.625'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '356/1315-1515'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-65'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0900-1000 EST, Tue 22 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'SRDC'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1915'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:356:19:15:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797966900'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 356.802'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '2015'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:356:20:15:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797970500'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 356.844'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '356/1830-2030'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-24'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1415-1515 EST, Tue 22 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'SRDC'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0125'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:357:01:25:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1797989100'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 357.059'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0225'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:357:02:25:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1797992700'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 357.101'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '357/0040-0240'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'CANBERRA'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-34'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2025-2125 EST, Tue 22 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1615'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:357:16:15:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798042500'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 357.677'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1715'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:357:17:15:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798046100'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 357.719'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '357/1530-1730'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-54'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1115-1215 EST, Wed 23 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0235'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:358:02:35:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798079700'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 358.108'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0335'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:358:03:35:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798083300'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 358.149'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '358/0150-0350'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-53'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2135-2235 EST, Wed 23 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1255'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:358:12:55:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798116900'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 358.538'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1355'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:358:13:55:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798120500'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 358.580'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '358/1210-1410'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-65'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0755-0855 EST, Thu 24 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0245'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:359:02:45:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798166700'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 359.115'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0345'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:359:03:45:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798170300'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 359.156'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '359/0200-0400'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'CANBERRA'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-34'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2145-2245 EST, Thu 24 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'SRDC'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1230'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:359:12:30:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798201800'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 359.521'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1330'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:359:13:30:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798205400'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 359.562'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '359/1145-1345'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-54'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0730-0830 EST, Fri 25 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0300'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:360:03:00:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798254000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 360.125'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0400'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:360:04:00:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798257600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 360.167'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '360/0215-0415'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-54'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2200-2300 EST, Fri 25 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1115'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:360:11:15:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798283700'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 360.469'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1215'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:360:12:15:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798287300'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 360.510'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '360/1030-1230'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-56'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0615-0715 EST, Sat 26 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0040'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:361:00:40:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798332000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 361.028'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0140'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:361:01:40:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798335600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 361.069'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '360/2355-0155'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-23'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1940-2040 EST, Sat 26 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1115'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:361:11:15:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798370100'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 361.469'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1215'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:361:12:15:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798373700'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 361.510'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '361/1030-1230'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-65'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0615-0715 EST, Sun 27 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '2000'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:361:20:00:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798401600'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 361.833'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '2100'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:361:21:00:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798405200'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 361.875'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '361/1915-2115'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-26'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1500-1600 EST, Sun 27 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'SRDC'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0315'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:362:03:15:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798427700'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 362.135'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0415'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:362:04:15:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798431300'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 362.177'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '362/0230-0430'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'CANBERRA'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-36'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2215-2315 EST, Sun 27 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1115'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:362:11:15:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798456500'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 362.469'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1215'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:362:12:15:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798460100'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 362.510'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '362/1030-1230'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-26'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0615-0715 EST, Mon 28 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1820'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:362:18:20:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798482000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 362.764'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1920'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:362:19:20:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798485600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 362.806'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '362/1735-1935'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-24'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1320-1420 EST, Mon 28 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0330'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:363:03:30:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798515000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 363.146'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0430'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:363:04:30:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798518600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 363.188'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '363/0245-0445'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-65'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '2230-2330 EST, Mon 28 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1330'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:363:13:30:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798551000'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 363.562'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1430'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:363:14:30:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798554600'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 363.604'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '363/1245-1445'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-53'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0830-0930 EST, Tue 29 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1825'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:363:18:25:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798568700'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 363.767'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1925'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:363:19:25:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798572300'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 363.809'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '363/1740-1940'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'A'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-24'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1325-1425 EST, Tue 29 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '0035'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:364:00:35:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798590900'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 364.024'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '0135'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:364:01:35:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798594500'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 364.066'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '363/2350-0150'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'GOLDSTONE'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-23'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '1935-2035 EST, Tue 29 Dec'
+                             }
+          },
+          {
+            'activity' => {
+                            'label' => 'Activity',
+                            'value' => 'TKG PASS'
+                          },
+            'bot' => {
+                       'label' => 'BOT',
+                       'value' => '1210'
+                     },
+            'bot_date' => {
+                            'label' => 'BOT date',
+                            'value' => '2026:364:12:10:00.000'
+                          },
+            'bot_time' => {
+                            'label' => 'BOT time',
+                            'value' => '1798632600'
+                          },
+            'bot_year_day' => {
+                                'label' => 'BOT year',
+                                'value' => '2026 364.507'
+                              },
+            'eot' => {
+                       'label' => 'EOT',
+                       'value' => '1310'
+                     },
+            'eot_date' => {
+                            'label' => 'EOT date',
+                            'value' => '2026:364:13:10:00.000'
+                          },
+            'eot_time' => {
+                            'label' => 'EOT time',
+                            'value' => '1798636200'
+                          },
+            'eot_year_day' => {
+                                'label' => 'EOT year',
+                                'value' => '2026 364.549'
+                              },
+            'lga' => {
+                       'label' => 'LGA',
+                       'value' => ' '
+                     },
+            'sched_support_time' => {
+                                      'label' => 'Support (GMT)',
+                                      'value' => '364/1125-1325'
+                                    },
+            'site' => {
+                        'label' => 'Site',
+                        'value' => 'MADRID'
+                      },
+            'soe' => {
+                       'label' => 'SOE',
+                       'value' => 'O'
+                     },
+            'station' => {
+                           'label' => 'Station',
+                           'value' => 'DSS-65'
+                         },
+            'track_local' => {
+                               'label' => 'Track time (local)',
+                               'value' => '0710-0810 EST, Wed 30 Dec'
+                             }
+          }
+        ];
