@@ -75,6 +75,9 @@ T0 = CxoTime("2026:357:12:00:00").secs
         (2 * 3600 + 59 * 60 + 30, "NOW + 3:00"),
         (23 * 3600 + 59 * 60 + 30, "NOW + 1d 0:00"),
         (-(2 * 3600 + 59 * 60 + 30), "NOW - 3:00"),
+        # Half a minute always rounds up (Python's round() would give 2:58 here)
+        (2 * 3600 + 58 * 60 + 30, "NOW + 2:59"),
+        (-(2 * 3600 + 58 * 60 + 30), "NOW - 2:59"),
     ],
 )
 def test_get_fmt_dt(delta_seconds: int, formatted: str) -> None:

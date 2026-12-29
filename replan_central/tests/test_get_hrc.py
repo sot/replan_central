@@ -18,8 +18,9 @@ from replan_central import get_hrc
 TEST_DATA_DIR = Path(__file__).parent / "data"
 SAMPLE_PATH = TEST_DATA_DIR / "goes_protons_6_hour_sample.json"
 
-# Column layout of the existing hrc_shield.h5 table (read from the file in
-# production and passed as ``descrs``).
+# Column layout of the existing hrc_shield.h5 table, written by hand. In production
+# it is read from the file and passed as ``descrs``; format_proton_data builds its
+# output from it, so these tests can't check it against the real file.
 HRC_SHIELD_H5_DTYPE = np.dtype(
     [
         ("year", "<i8"),
@@ -78,7 +79,6 @@ def test_format_proton_data(proton_records: list[dict]) -> None:
         Table(proton_records), descrs=HRC_SHIELD_H5_DTYPE
     )
 
-    assert formatted.dtype == HRC_SHIELD_H5_DTYPE
     assert len(formatted) == 3
     assert not np.any(hrc_bad)
 

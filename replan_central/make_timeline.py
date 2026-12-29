@@ -1266,7 +1266,8 @@ def date_zulu(date):
 def get_fmt_dt(t1: CxoTimeLike, t0: CxoTimeLike) -> str:
     """Format the time from ``t0`` to ``t1`` for the timeline table.
 
-    The time is rounded to whole minutes and shown as ``NOW +/- [Dd ]H:MM``.
+    The time is rounded to whole minutes (half a minute up) and shown as
+    ``NOW +/- [Dd ]H:MM``.
 
     Examples
     --------
@@ -1278,10 +1279,9 @@ def get_fmt_dt(t1: CxoTimeLike, t0: CxoTimeLike) -> str:
     t1 = CxoTime(t1).secs
     t0 = CxoTime(t0).secs
     dt = t1 - t0
-    adt = abs(int(round(dt)))
-    # Round to whole minutes before splitting, so that e.g. 2:59:30 gives 3:00
-    # rather than 2:60.
-    total_mins = int(round(adt / 60))
+    # Round to whole minutes, half a minute up, before splitting, so that e.g.
+    # 2:59:30 gives 3:00 rather than 2:60. (round() rounds halves to even.)
+    total_mins = int((abs(dt) + 30) // 60)
     days, day_mins = divmod(total_mins, 1440)
     hours, mins = divmod(day_mins, 60)
     sign = "+" if dt >= 0 else "-"
