@@ -489,7 +489,8 @@ codes. If `perl` is installed, a test also checks that Perl can load the `.dmp`.
 ### Functional checks with real data
 
 Two scripts in `validate/` run the command and the job watch end to end. Both use
-the replan_central code of the checkout they are in and write only to `--work-dir`.
+the replan_central code of the checkout they are in and write only to a new
+subfolder of `--work-dir` (printed at the start); nothing else there is touched.
 
 - `validate/replay_dsn_summary.py` runs every comm file in a folder through the
   command, one at a time, with "now" at that file's query time. It reports any run

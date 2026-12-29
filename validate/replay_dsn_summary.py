@@ -11,7 +11,7 @@ must exit 0 without warnings or errors, and its outputs must be consistent:
   the same number of passes.
 
 The script uses the replan_central code of the checkout it is in, not an installed
-copy. It reads the comm files and writes only under ``--work-dir``.
+copy. It reads the comm files and writes only in a new subfolder of ``--work-dir``.
 
 Usage::
 
@@ -26,6 +26,7 @@ import logging
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -68,7 +69,7 @@ def get_parser() -> argparse.ArgumentParser:
         "--work-dir",
         type=Path,
         required=True,
-        help="Scratch folder for the runs (emptied first)",
+        help="Scratch folder; each run works in a new subfolder of it",
     )
     return parser
 
@@ -100,10 +101,20 @@ def check_outputs(out_dir: Path, has_perl: bool) -> tuple[list[str], list[dict]]
     return problems, records
 
 
+def make_run_dir(work_dir: Path) -> Path:
+    """Make and return a new, empty folder for this run inside ``work_dir``.
+
+    Nothing already in ``work_dir`` is touched, so a mistyped ``--work-dir`` can't
+    delete data.
+    """
+    work_dir.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=f"{Path(__file__).stem}-", dir=work_dir))
+
+
 def replay(comm_dir: Path, work_dir: Path) -> int:
     """Replay every comm file and print a summary. Returns the number of failures."""
-    shutil.rmtree(work_dir, ignore_errors=True)
-    work_dir.mkdir(parents=True)
+    run_dir = make_run_dir(work_dir)
+    print(f"Working in {run_dir}")
     log_records = RecordList()
     dsn_logger = logging.getLogger("replan_central.dsn_summary")
     dsn_logger.addHandler(log_records)
@@ -114,8 +125,8 @@ def replay(comm_dir: Path, work_dir: Path) -> int:
     if not comm_files:
         print(f"No comm files matching {COMM_FILE_GLOB} in {comm_dir}")
         return 1
-    single_file_dir = work_dir / "comm"
-    out_dir = work_dir / "out"
+    single_file_dir = run_dir / "comm"
+    out_dir = run_dir / "out"
     exit_codes: collections.Counter = collections.Counter()
     failures = []
     pass_counts = []

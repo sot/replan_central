@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the jobwatch hourly mta report against DSN summary failure scenarios.
 
-This builds a fake ``$SKA`` tree under ``--work-dir`` with fresh Replan Central
+This builds a fake ``$SKA`` tree in a new subfolder of ``--work-dir`` with fresh Replan Central
 (arc3) files and a ``dsn_summary.yaml`` written by this checkout's
 replan-central-dsn-summary from a schedule with passes in the next day, then runs
 the hourly mta report (``skawatch_hourly --jobs=mta``) from a sot/jobwatch checkout
@@ -32,8 +32,8 @@ Usage::
 
 import argparse
 import os
-import shutil
 import sys
+import tempfile
 import time
 import traceback
 from datetime import UTC, datetime, timedelta
@@ -82,7 +82,7 @@ def get_parser() -> argparse.ArgumentParser:
         "--work-dir",
         type=Path,
         required=True,
-        help="Scratch folder for the fake SKA tree and reports (emptied first)",
+        help="Scratch folder; each run builds its fake SKA tree in a new subfolder of it",
     )
     parser.add_argument(
         "--ace-h5", type=Path, help="Real ACE.h5 to link into the fake tree (optional)"
@@ -202,12 +202,22 @@ def import_hourly_watch(jobwatch_dir: Path, sent_subjects: list[str]) -> ModuleT
     return hourly_watch
 
 
+def make_run_dir(work_dir: Path) -> Path:
+    """Make and return a new, empty folder for this run inside ``work_dir``.
+
+    Nothing already in ``work_dir`` is touched, so a mistyped ``--work-dir`` can't
+    delete data.
+    """
+    work_dir.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=f"{Path(__file__).stem}-", dir=work_dir))
+
+
 def run_scenarios(jobwatch_dir: Path, work_dir: Path, ace_h5: Path | None) -> bool:
-    shutil.rmtree(work_dir, ignore_errors=True)
-    work_dir.mkdir(parents=True)
-    fake_ska = work_dir / "ska"
+    run_dir = make_run_dir(work_dir)
+    print(f"Working in {run_dir}")
+    fake_ska = run_dir / "ska"
     os.environ["SKA"] = str(fake_ska)  # Must be set before hourly_watch is imported
-    yaml_path = build_fake_ska(fake_ska, work_dir, ace_h5)
+    yaml_path = build_fake_ska(fake_ska, run_dir, ace_h5)
     good_yaml = yaml_path.read_text()
 
     sent_subjects: list[str] = []
@@ -225,7 +235,7 @@ def run_scenarios(jobwatch_dir: Path, work_dir: Path, ace_h5: Path | None) -> bo
 
     def run_scenario(name: str, expected_failure: str | None) -> None:
         sent_subjects.clear()
-        rootdir = work_dir / "reports" / name.replace(" ", "_")
+        rootdir = run_dir / "reports" / name.replace(" ", "_")
         sys.argv = [
             "skawatch_hourly",
             "--jobs=mta",
