@@ -35,8 +35,10 @@ import os
 import shutil
 import sys
 import time
+import traceback
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import ModuleType
 
 # Use this checkout's replan_central, not an installed one.
 REPO_DIR = Path(__file__).resolve().parents[1]
@@ -161,6 +163,45 @@ def set_age_hours(path: Path, hours: float) -> None:
     os.utime(path, (file_time, file_time))
 
 
+def check_jobwatch_checkout(jobwatch_dir: Path, hourly_watch_path: Path) -> None:
+    """Exit unless hourly_watch came from ``jobwatch_dir`` and has the DSN checks.
+
+    A ``--jobwatch-dir`` that does not exist is silently left out of the import
+    path, so the installed jobwatch would be tested instead.
+    """
+    if not hourly_watch_path.resolve().is_relative_to(jobwatch_dir.resolve()):
+        sys.exit(
+            f"jobwatch was imported from {hourly_watch_path.parent}, not from "
+            f"--jobwatch-dir {jobwatch_dir}: is that a sot/jobwatch checkout?"
+        )
+    if "class DsnUpcomingCommWatch" not in hourly_watch_path.read_text():
+        sys.exit(
+            f"{hourly_watch_path} has no DSN checks: check out the "
+            "dsn-summary-checks branch of sot/jobwatch"
+        )
+
+
+def import_hourly_watch(jobwatch_dir: Path, sent_subjects: list[str]) -> ModuleType:
+    """Import hourly_watch from ``jobwatch_dir``, with email captured, not sent.
+
+    The subject of each email the report would send is appended to
+    ``sent_subjects``.
+    """
+    if not (jobwatch_dir / "jobwatch" / "hourly_watch.py").exists():
+        sys.exit(f"--jobwatch-dir {jobwatch_dir} is not a sot/jobwatch checkout")
+    sys.path.insert(0, str(jobwatch_dir.resolve()))
+    import jobwatch
+    from jobwatch import hourly_watch
+
+    check_jobwatch_checkout(jobwatch_dir, Path(hourly_watch.__file__))
+
+    def capture_email(*_email_args: object, subject: str | None = None) -> None:
+        sent_subjects.append(subject or "")
+
+    jobwatch.sendmail = capture_email
+    return hourly_watch
+
+
 def run_scenarios(jobwatch_dir: Path, work_dir: Path, ace_h5: Path | None) -> bool:
     shutil.rmtree(work_dir, ignore_errors=True)
     work_dir.mkdir(parents=True)
@@ -169,16 +210,8 @@ def run_scenarios(jobwatch_dir: Path, work_dir: Path, ace_h5: Path | None) -> bo
     yaml_path = build_fake_ska(fake_ska, work_dir, ace_h5)
     good_yaml = yaml_path.read_text()
 
-    sys.path.insert(0, str(jobwatch_dir.resolve()))
-    import jobwatch
-    from jobwatch import hourly_watch
-
     sent_subjects: list[str] = []
-
-    def capture_email(*_email_args: object, subject: str | None = None) -> None:
-        sent_subjects.append(subject or "")
-
-    jobwatch.sendmail = capture_email
+    hourly_watch = import_hourly_watch(jobwatch_dir, sent_subjects)
 
     def failing_checks() -> set[str]:
         """The failing checks listed in the captured email subject (none if no email)."""
@@ -188,6 +221,7 @@ def run_scenarios(jobwatch_dir: Path, work_dir: Path, ace_h5: Path | None) -> bo
 
     results: list[bool] = []
     baseline: set[str] = set()
+    crashed: set[str] = set()
 
     def run_scenario(name: str, expected_failure: str | None) -> None:
         sent_subjects.clear()
@@ -203,7 +237,9 @@ def run_scenarios(jobwatch_dir: Path, work_dir: Path, ace_h5: Path | None) -> bo
             hourly_watch.main()
         except Exception as error:  # Report a crash instead of stopping
             print(f"FAIL {name}: report crashed: {type(error).__name__}: {error}")
+            traceback.print_exc()
             results.append(False)
+            crashed.add(name)
             return
         new_failures = failing_checks() - baseline
         expected = {expected_failure} if expected_failure else set()
@@ -215,8 +251,9 @@ def run_scenarios(jobwatch_dir: Path, work_dir: Path, ace_h5: Path | None) -> bo
 
     run_scenario("good", None)
     # The good scenario sets the baseline: it passes if no DSN or iFOT check fails.
-    results[-1] = not failing_checks() & DSN_AND_IFOT_CHECKS
-    print(f"{'PASS' if results[-1] else 'FAIL'} good: no DSN or iFOT check fails")
+    if "good" not in crashed:
+        results[-1] = not failing_checks() & DSN_AND_IFOT_CHECKS
+        print(f"{'PASS' if results[-1] else 'FAIL'} good: no DSN or iFOT check fails")
     baseline.update(failing_checks())
     print(
         f"     baseline failures of the fake tree: {', '.join(sorted(baseline)) or 'none'}"
