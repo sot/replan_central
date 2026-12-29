@@ -83,7 +83,8 @@ both must be given.
 | 0 | No pass has its BOT after now (empty or past-only schedule) | as above, plus `WARNING no upcoming DSN comm in <comm file>`; the files are still written |
 | 0 | Comm file too old, with `--allow-stale` | as above, plus `WARNING most recent comm iFOT file ... is too old ...` |
 | 1 | One or more bad comm pass rows | `ERROR skipped comm pass at ...` for each (see [Bad rows](#bad-rows)); the files are written from the remaining rows |
-| 1 | No comm file, comm file too old, no header, or missing `TStart (GMT)`, BOT or EOT column | `ERROR <reason>`; nothing is written |
+| 1 | Every comm pass row is bad | `ERROR skipped comm pass at ...` for each, then `ERROR no usable comm passes in <comm file> ...`; nothing is written, so the existing files are kept |
+| 1 | No comm file, comm file too old, no header or RDB type line, or missing `TStart (GMT)`, BOT or EOT column | `ERROR <reason>`; nothing is written |
 | 1 | An output can't be written | `ERROR <reason>`; files written before the failure keep their new contents, and the file being written may be left incomplete |
 | 1 | A `--date` CxoTime can't read, or any other unexpected error | Python traceback |
 | 2 | Unknown option or missing option value, or `SKA` unset without `--comm-dir` and `--out-dir` | argparse usage message |
@@ -119,7 +120,8 @@ $SKA/data/arc3/iFOT_events/comm/2026:357:12:00:00.000.rdb
 ### Format
 
 RDB: tab-separated text, Latin-1 encoded. The first line holds the column names, the
-second the RDB column types, and each further line is one comm pass. Lines starting
+second the RDB column types (checked: each like `13S` or `4N`), and each further
+line is one comm pass. Lines starting
 with `#` and blank lines are skipped. Lines are split on newlines only (a trailing
 `\r` is removed), so a stray Latin-1 control character inside a value can't split a
 row. Leading and trailing ASCII whitespace is removed from each value; everything is
@@ -152,11 +154,13 @@ A comm pass row is skipped when:
 - `TStart (GMT)` is not a valid `YYYY:DOY:HH:MM[:SS[.sss]]` date (day of year
   within the year, hour 00-23, minute 00-59);
 - BOT or EOT is not an `HHMM` time (1 to 4 digits, hour 00-23, minute 00-59);
-- it has more tab-separated fields than the header has columns.
+- it has a different number of tab-separated fields than the header has columns (a
+  row cut short, or with extra fields).
 
 The summary is still written from the other rows, so readers keep an up-to-date
 schedule missing only that pass, and the run exits 1 so that task_schedule sends an
-alert. Each skipped row is logged as:
+alert. If every row is bad, nothing is written: the existing files, from the last
+good comm file, are kept, and the run exits 1. Each skipped row is logged as:
 
 ```
 ERROR skipped comm pass at <comm file> line <n>
@@ -175,8 +179,10 @@ lines of output of a failed step) and in `arc.log`. The comm file itself is kept
 permanently in the iFOT time machine, `$SKA/data/arc3/iFOT_time_machine` (a git
 repository tagged by date).
 
-A file with no header line, or without the `TStart (GMT)`, BOT or EOT column, is not
-a bad row: the run fails and nothing is written.
+A file with no header line, a second line that is not the RDB column types, or
+without the `TStart (GMT)`, BOT or EOT column, is not a bad row: the run fails and
+nothing is written. (Without the type check, a missing type line would make the
+first pass be read as the types and silently dropped.)
 
 ## How the times are worked out
 
@@ -419,15 +425,16 @@ In addition:
 - An empty schedule gives YAML that loads as `[]` (`make_timeline.py` loops over
   it, so it must not load as `None`).
 - A bad BOT or EOT is skipped and reported (see [Bad rows](#bad-rows)). The Perl
-  printed it as `0000` and carried on, giving a wrong pass time with no alert.
+  printed it as `0000` and carried on, giving a wrong pass time with no alert. If
+  every row is bad, the existing files are kept rather than overwritten.
 - The default input folder is `$SKA/data/arc3/iFOT_events/comm` (Ska3 arc); the Perl
   read `$SKA/data/arc/iFOT_events/comm`.
 - The local time zone is fixed as US Eastern (`America/New_York`) rather than taken
   from the host's time zone setting.
 - The Perl `-test` option is replaced by `--allow-stale`; the outputs are not
   printed.
-- It runs as a step of the `arc` task (every 10 minutes, right after the comm file
-  is fetched) rather than as its own hourly `dsn_summary` task.
+- It runs as the last step of the `arc` task runs that fetch the comm file (every 10
+  minutes) rather than as its own hourly `dsn_summary` task.
 
 ## Cutover from the Perl task
 

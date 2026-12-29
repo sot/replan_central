@@ -91,6 +91,9 @@ OUTPUT_ENCODING = "latin-1"
 COMM_FILE_GLOB = "????:???:??:??:??*.rdb"
 COMM_FILE_DATE_PATTERN = re.compile(r"^(\d{4}:\d{3}:\d{2}:\d{2}:\d{2})")
 
+# An RDB column type, such as 13S or 4N (width, then type, then optional alignment)
+RDB_COLUMN_TYPE_PATTERN = re.compile(r"\d*[A-Za-z][<>]?")
+
 # A TStart (GMT) value: YYYY:DOY:HH:MM[:SS[.sss]]
 DOY_DATE_PATTERN = re.compile(r"^\d{4}:\d{3}:\d{2}:\d{2}(:\d{2}(\.\d*)?)?$")
 
@@ -106,6 +109,10 @@ DsnRecord = dict[str, dict[str, str]]
 # Values the Perl Data::Dumper and Data::DumpXML formats are written from
 type PerlValue = str | list[PerlValue] | dict[str, PerlValue]
 type XmlValue = str | dict[str, XmlValue]
+
+
+class NoUsablePassesError(ValueError):
+    """The comm file has pass rows, but every one of them was skipped as bad."""
 
 
 class StaleCommFileError(ValueError):
@@ -271,8 +278,8 @@ def read_comm_rows(
     Raises
     ------
     ValueError
-        If the file has no header and type lines, or lacks any of
-        ``required_columns``.
+        If the file has no header and type lines, its second line is not RDB column
+        types, or it lacks any of ``required_columns``.
 
     Examples
     --------
@@ -295,6 +302,15 @@ def read_comm_rows(
     column_names = [
         name.strip(ASCII_WHITESPACE) for name in content_lines[0][1].split("\t")
     ]
+    type_line_number, type_line = content_lines[1]
+    if not all(
+        RDB_COLUMN_TYPE_PATTERN.fullmatch(field.strip(ASCII_WHITESPACE))
+        for field in type_line.split("\t")
+    ):
+        raise ValueError(
+            f"comm file {comm_file} line {type_line_number} is not an RDB column "
+            f"type line: {escape_non_printable(type_line)}"
+        )
     missing_columns = [name for name in required_columns if name not in column_names]
     if missing_columns:
         missing = ", ".join(repr(name) for name in missing_columns)
@@ -304,12 +320,13 @@ def read_comm_rows(
     for line_number, line in content_lines[2:]:
         fields = [field.strip(ASCII_WHITESPACE) for field in line.split("\t")]
         problem = None
-        if len(fields) > len(column_names):
+        if len(fields) != len(column_names):
             problem = (
                 f"has {len(fields)} fields but the header has "
                 f"{len(column_names)} columns"
             )
-            fields = fields[: len(column_names)]
+        # Fit the fields to the columns so the skipped-row report can name them
+        fields = fields[: len(column_names)]
         fields += [""] * (len(column_names) - len(fields))
         values = dict(zip(column_names, fields, strict=True))
         rows.append(CommRow(line_number, line, values, problem))
@@ -911,9 +928,12 @@ def make_dsn_summary(
         If ``comm_dir`` has no comm events files.
     StaleCommFileError
         If the latest comm events file is too old and ``allow_stale`` is false.
+    NoUsablePassesError
+        If the comm events file has pass rows but every one is bad. Nothing is
+        written, so the existing files are kept.
     ValueError
-        If the comm events file has no header, or lacks the TStart (GMT), BOT or EOT
-        column.
+        If the comm events file has no header or type line, or lacks the TStart (GMT),
+        BOT or EOT column.
 
     Examples
     --------
@@ -939,6 +959,11 @@ def make_dsn_summary(
     records, skipped_rows = make_pass_records(comm_rows, dsn_type=dsn_type)
     for skipped_row in skipped_rows:
         logger.error("%s", format_skipped_row(comm_file, skipped_row, dsn_type))
+    if comm_rows and not records:
+        raise NoUsablePassesError(
+            f"no usable comm passes in {comm_file}: all {len(comm_rows)} rows were "
+            "skipped, so the existing DSN summary files are kept"
+        )
     write_summary_files(records, out_dirs)
     logger.info(
         "Wrote %d comm passes to %s",

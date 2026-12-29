@@ -635,8 +635,13 @@ def test_main_skips_bad_row_writes_rest_and_fails(
             original_line(BAD_ROW_LINE_NUMBER) + "\textra",
             "has 13 fields but the header has 12 columns",
         ),
+        (
+            # Cut off after EOT: no station, site or support time
+            "\t".join(original_line(BAD_ROW_LINE_NUMBER).split("\t")[:5]),
+            "has 5 fields but the header has 12 columns",
+        ),
     ],
-    ids=["bad TStart", "extra field"],
+    ids=["bad TStart", "extra field", "short row"],
 )
 def test_main_skips_other_bad_rows(
     tmp_path: Path, dsn_log: pytest.LogCaptureFixture, bad_line: str, message: str
@@ -644,6 +649,56 @@ def test_main_skips_other_bad_rows(
     comm_dir_path = make_comm_dir_with_line(tmp_path, BAD_ROW_LINE_NUMBER, bad_line)
     assert run_main(comm_dir_path, tmp_path / "out") == 1
     assert message in dsn_log.text
+
+
+def write_comm_file(tmp_path: Path, lines: list[str]) -> Path:
+    """Write a comm folder holding one comm file made of ``lines``."""
+    comm_dir_path = tmp_path / "comm"
+    comm_dir_path.mkdir()
+    (comm_dir_path / COMM_2026_FILE_NAME).write_bytes(
+        ("\n".join(lines) + "\n").encode("latin-1")
+    )
+    return comm_dir_path
+
+
+def test_main_all_rows_bad_keeps_existing_outputs(
+    tmp_path: Path, dsn_log: pytest.LogCaptureFixture
+) -> None:
+    """If no row is usable, the last good DSN summary is left in place, not emptied."""
+    bad_rows = []
+    for line_number in (3, 4):
+        fields = original_line(line_number).split("\t")
+        fields[3] = "XX" + fields[3][2:]  # BOT is the 4th field
+        bad_rows.append("\t".join(fields))
+    comm_dir_path = write_comm_file(
+        tmp_path, [original_line(1), original_line(2), *bad_rows]
+    )
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    for extension in ("dat", "yaml", "dmp", "xml"):
+        shutil.copy(EXPECTED_DIR / f"dsn_summary.{extension}", out_dir)
+
+    assert run_main(comm_dir_path, out_dir) == 1
+
+    for extension in ("dat", "yaml", "dmp", "xml"):
+        assert (out_dir / f"dsn_summary.{extension}").read_bytes() == (
+            EXPECTED_DIR / f"dsn_summary.{extension}"
+        ).read_bytes()
+    assert "no usable comm passes" in dsn_log.text
+    assert "all 2 rows were skipped" in dsn_log.text
+
+
+def test_main_missing_type_line_fails_whole_file(
+    tmp_path: Path, dsn_log: pytest.LogCaptureFixture
+) -> None:
+    """Without the RDB type line, the first pass must not be taken for it."""
+    comm_dir_path = write_comm_file(
+        tmp_path, [original_line(1), original_line(3), original_line(4)]
+    )
+    out_dir = tmp_path / "out"
+    assert run_main(comm_dir_path, out_dir) == 1
+    assert "line 2 is not an RDB column type line" in dsn_log.text
+    assert not out_dir.exists()
 
 
 def test_main_missing_required_column_fails_whole_file(
