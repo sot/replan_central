@@ -28,4 +28,5 @@ lint.extend-ignore = [
 "make_timeline.py" = [
     "PLR0912", # Too many branches
     "PLR0915", # Too many lines
+    "PLR0917", # Too many positional arguments
 ]

@@ -51,7 +51,7 @@ def main():
     ]:
         src = Path(src_path)
         if src.exists():
-            shutil.copy2(src, time_machine_dir / dest_name)
+            shutil.copyfile(src, time_machine_dir / dest_name)
             if args.verbose:
                 print(f"Copied {src} -> {time_machine_dir / dest_name}")
         else:
