@@ -1,0 +1,21 @@
+
+TABLE 1: ACE DATA WHEN CXO IS GREATER THAN 55k KM
+
+Latest valid ACE flux and fluence data...
+# UT Date   Time  Julian  of the  --- Electron keV ---   -------------------- Protons keV ------------------  Anis.
+# YR MO DA  HHMM    Day    Secs        38-53   175-315      56-78    112-187   337-594   761-1220 1073-1802  Index
+#-----------------------------------------------------------------------------------------------------------------
+2026 12 23  1855  61397   68100     2.38e+03  1.65e+01   8.73e+03   4.69e+01  3.19e+00   5.76e-01  1.59e-01   -1.00
+ACE Fluence data...Start DOY,SOD
+2026 12 23  1903    357   27781     1.13e+08  6.87e+05   3.47e+08   2.20e+06  1.99e+05   6.88e+05  1.32e+04
+
+
+TABLE 2: ACIS FLUX AND FLUENCE BASED ON ACE DATA
+
+Latest valid ACIS flux and fluence data...                                   116182 km A  ACIS-I:HETG-OUT:LETG-OUT
+# UT Date   Time  Julian  of the  --- Electron keV ---   -------------------- Protons keV ------------------  Anis.
+# YR MO DA  HHMM    Day    Secs        38-53   175-315      56-78    112-187   337-594   761-1220 1073-1802  Index
+#-----------------------------------------------------------------------------------------------------------------
+2026 12 23  1855  61397   68100     2.38e+03  1.65e+01   8.73e+03   4.69e+01  3.19e+00   5.76e-01  1.59e-01   -1.00
+ACIS Fluence data...Start DOY,SOD
+2026 12 23  1903    357   27781     1.08e+08  6.71e+05   3.39e+08   2.11e+06  1.92e+05   4.15e+04  1.19e+04

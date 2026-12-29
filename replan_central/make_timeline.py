@@ -396,15 +396,58 @@ def get_radzones(now=None):
     return [(x.start, x.stop) for x in radzones]
 
 
-def get_comms(
-    data_dir: str | Path | None = None,
-    test: bool = False,
-) -> list:
+# Fields of each dsn_summary.yaml pass that make_timeline uses (each via "value")
+DSN_COMM_FIELDS = ("activity", "bot_date", "eot_date", "site", "station", "track_local")
+
+
+def is_complete_comm(comm: object) -> bool:
+    """Return True if ``comm`` has every field make_timeline uses, with valid dates."""
+    if not isinstance(comm, dict) or not all(
+        isinstance(comm.get(name), dict) and isinstance(comm[name].get("value"), str)
+        for name in DSN_COMM_FIELDS
+    ):
+        return False
+    try:
+        CxoTime([comm["bot_date"]["value"], comm["eot_date"]["value"]])
+    except ValueError:
+        return False
+    return True
+
+
+def get_comms(dsn_comms_path: str | Path) -> list[dict]:
+    """Get the list of comm passes from the DSN summary YAML file.
+
+    Always returns a list, and never raises for a bad file: make_timeline runs
+    before replan-central-dsn-summary in the arc task, so a crash here would also
+    stop the step that rewrites the file. A zero-byte file or an empty schedule
+    gives ``[]``. A missing or unreadable file, or YAML that is not a list, gives
+    ``[]`` with a WARNING; passes missing a field make_timeline uses (for example
+    the last pass of a file cut off mid-write) are skipped with a WARNING.
+
+    Example::
+
+        >>> ska = os.environ["SKA"]  # doctest: +SKIP
+        >>> dsn_path = Path(ska, "data", "dsn_summary", "dsn_summary.yaml")  # doctest: +SKIP
+        >>> get_comms(dsn_path)[0]["station"]["value"]  # doctest: +SKIP
+        'DSS-24'
     """
-    Get the list of comm passes from the DSN summary file.
-    """
-    dat = yaml.safe_load(open(dsn_comms_file(data_dir, test), "r"))
-    return dat
+    try:
+        comms = yaml.safe_load(Path(dsn_comms_path).read_text())
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        print(f"WARNING: cannot read DSN comms in {dsn_comms_path}: {error}")
+        return []
+    if comms is None:
+        return []
+    if not isinstance(comms, list):
+        print(f"WARNING: no list of DSN comms in {dsn_comms_path}")
+        return []
+    complete_comms = [comm for comm in comms if is_complete_comm(comm)]
+    if len(complete_comms) < len(comms):
+        print(
+            f"WARNING: skipped {len(comms) - len(complete_comms)} incomplete DSN comm"
+            f" pass(es) in {dsn_comms_path}"
+        )
+    return complete_comms
 
 
 def zero_fluence_at_radzone(times, fluence, radzones):
@@ -636,7 +679,7 @@ def main(args_sys=None):
         if args.dsn_comms_file
         else dsn_comms_file(args.data_dir, test=args.test)
     )
-    comms = yaml.safe_load(open(dsn_comms_path, "r"))
+    comms = get_comms(dsn_comms_path)
 
     # Get the ACIS ops fluence estimate and current 2hr avg flux
     acis_fluence_path = (
@@ -1179,18 +1222,38 @@ def write_states_json(
     data["p3_now"] = "{:.0f}".format(p3_now) if p3_now > 0 else NOT_AVAIL
     data["hrc_now"] = "{:.0f}".format(hrc_now)
 
-    track = next_comm["track_local"]["value"]
-    data["track_time"] = "&nbsp;&nbsp;" + track[15:19] + track[:4] + " " + track[10:13]
-    data["track_dt"] = get_fmt_dt(next_comm["bot_date"]["value"], now_secs)
-    data["track_station"] = "{}-{}".format(
-        next_comm["site"]["value"], next_comm["station"]["value"][4:6]
-    )
-    data["track_activity"] = next_comm["activity"]["value"][:14]
+    data.update(format_next_comm(next_comm, now_secs))
 
     # Finally write this all out as a simple javascript program that defines a single
     # variable ``data``.
     with open(filename, "w") as f:
         f.write("var data = {}".format(json.dumps(data)))
+
+
+def format_next_comm(
+    next_comm: dict[str, dict[str, str]] | None, now_secs: float
+) -> dict[str, str]:
+    """Format the next DSN comm pass for the timeline annotation.
+
+    ``next_comm`` is a record from dsn_summary.yaml, or None when no pass is
+    upcoming (e.g. an empty or stale DSN summary), which gives "N/A".
+    """
+    if next_comm is None:
+        return {
+            "track_time": "N/A",
+            "track_dt": "",
+            "track_station": "",
+            "track_activity": "",
+        }
+    track = next_comm["track_local"]["value"]
+    return {
+        "track_time": "&nbsp;&nbsp;" + track[15:19] + track[:4] + " " + track[10:13],
+        "track_dt": get_fmt_dt(next_comm["bot_date"]["value"], now_secs),
+        "track_station": "{}-{}".format(
+            next_comm["site"]["value"], next_comm["station"]["value"][4:6]
+        ),
+        "track_activity": next_comm["activity"]["value"][:14],
+    }
 
 
 def date_zulu(date):
@@ -1200,20 +1263,30 @@ def date_zulu(date):
     return zulu
 
 
-def get_fmt_dt(t1, t0):
-    """
-    Format delta time between ``t1`` and ``t0`` for the output table.
+def get_fmt_dt(t1: CxoTimeLike, t0: CxoTimeLike) -> str:
+    """Format the time from ``t0`` to ``t1`` for the timeline table.
+
+    The time is rounded to whole minutes (half a minute up) and shown as
+    ``NOW +/- [Dd ]H:MM``.
+
+    Examples
+    --------
+    >>> get_fmt_dt("2026:357:14:59:30", "2026:357:12:00:00")
+    'NOW + 3:00'
+    >>> get_fmt_dt("2026:356:09:30:00", "2026:357:12:00:00")
+    'NOW - 1d 2:30'
     """
     t1 = CxoTime(t1).secs
     t0 = CxoTime(t0).secs
     dt = t1 - t0
-    adt = abs(int(round(dt)))
-    days = adt // 86400
-    hours = (adt - days * 86400) // 3600
-    mins = int(round((adt - days * 86400 - hours * 3600) / 60))
+    # Round to whole minutes, half a minute up, before splitting, so that e.g.
+    # 2:59:30 gives 3:00 rather than 2:60. (round() rounds halves to even.)
+    total_mins = int((abs(dt) + 30) // 60)
+    days, day_mins = divmod(total_mins, 1440)
+    hours, mins = divmod(day_mins, 60)
     sign = "+" if dt >= 0 else "-"
-    days = str(days) + "d " if days > 0 else ""
-    return "NOW {} {}{}:{:02d}".format(sign, days, hours, mins)
+    days_text = f"{days}d " if days > 0 else ""
+    return f"NOW {sign} {days_text}{hours}:{mins:02d}"
 
 
 def log_scale(y):
