@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 import argparse
+import filecmp
 import re
 import shutil
 from pathlib import Path
@@ -106,11 +107,15 @@ def main(sys_args=None):
         url=URL, img_src_pattern=IMAGE_SRC_PATTERN, cache_dir=Path(args.image_cache_dir)
     )
 
-    # Copy the image to the standard name
-    # First make sure the directory exists
-    Path(args.out_file).parent.mkdir(parents=True, exist_ok=True)
+    # Copy the image to the standard name, but only when it differs from what is
+    # there: the file's modification time then says when the image last changed,
+    # which jobwatch checks (an unchanged upstream image must look stale).
     standard_image_path = Path(args.out_file)
-    shutil.copyfile(img_file, standard_image_path)
+    standard_image_path.parent.mkdir(parents=True, exist_ok=True)
+    if not standard_image_path.exists() or not filecmp.cmp(
+        img_file, standard_image_path, shallow=False
+    ):
+        shutil.copyfile(img_file, standard_image_path)
 
 
 if __name__ == "__main__":

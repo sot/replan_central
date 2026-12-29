@@ -11,6 +11,7 @@ from typing import NoReturn
 
 import numpy as np
 import pytest
+import tables
 from astropy.table import Table
 
 from replan_central import get_hrc
@@ -148,3 +149,76 @@ def test_get_json_data_retries_then_exits_quietly(
     assert exit_info.value.code == 0
     assert len(attempts) == 3
     assert "Warning: failed to open URL" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------------
+# Updating hrc_shield.h5 and the proxy files (main)
+# ---------------------------------------------------------------------------------
+
+
+def run_main(
+    monkeypatch: pytest.MonkeyPatch, out_dir: Path, records: list[dict]
+) -> list[str]:
+    """Run get_hrc.main writing to ``out_dir`` with the NOAA feeds faked."""
+    urls_read = []
+
+    def fake_get_json_data(url: str) -> Table:
+        urls_read.append(url)
+        return Table(records)
+
+    monkeypatch.setattr(get_hrc, "get_json_data", fake_get_json_data)
+    monkeypatch.setattr("sys.argv", ["replan-central-get-hrc", "--out", str(out_dir)])
+    get_hrc.main()
+    return urls_read
+
+
+def write_initial_h5(out_dir: Path, last_time: float) -> None:
+    """Write an hrc_shield.h5 with one row at ``last_time``, as left by earlier runs."""
+    initial = np.zeros(1, dtype=HRC_SHIELD_H5_DTYPE)
+    initial["time"] = last_time
+    with tables.open_file(out_dir / "hrc_shield.h5", mode="w") as h5:
+        h5.create_table(h5.root, "data", initial, "HRC Antico shield + GOES")
+
+
+def read_h5_times(out_dir: Path) -> np.ndarray:
+    with tables.open_file(out_dir / "hrc_shield.h5") as h5:
+        return h5.root.data.col("time")
+
+
+def test_main_needs_existing_h5(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        run_main(monkeypatch, tmp_path, [])
+    assert exit_info.value.code == 0
+    assert "Warning: No previous GOES shield data" in capsys.readouterr().out
+
+
+def test_main_appends_new_rows_and_writes_proxy_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proton_records: list[dict]
+) -> None:
+    # The stored data ends at the first sample time, so only the 2 later ones are new
+    first_time = get_hrc.format_proton_data(
+        Table(proton_records), descrs=HRC_SHIELD_H5_DTYPE
+    )[0]["time"][0]
+    write_initial_h5(tmp_path, first_time)
+
+    urls_read = run_main(monkeypatch, tmp_path, proton_records)
+
+    assert urls_read == [get_hrc.URL_6H]  # No gap, so no 7-day feed
+    times = read_h5_times(tmp_path)
+    assert len(times) == 3
+    assert np.all(np.diff(times) == 300)
+
+    # The same data again adds nothing
+    run_main(monkeypatch, tmp_path, proton_records)
+    assert len(read_h5_times(tmp_path)) == 3
+
+    # hrc_shield.dat, p4gm.dat and p41gm.dat hold "<mean value> <mean unix time>" of
+    # the last 3 samples
+    for file_name in ("hrc_shield.dat", "p4gm.dat", "p41gm.dat"):
+        mean_value, mean_unix_time = (
+            float(word) for word in (tmp_path / file_name).read_text().split()
+        )
+        assert mean_value > 0, file_name
+        assert 1.79e9 < mean_unix_time < 1.81e9, file_name  # December 2026

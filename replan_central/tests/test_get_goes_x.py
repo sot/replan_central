@@ -8,11 +8,13 @@ energy bands per minute) of the real NOAA feed ``xrays-6-hour.json`` from
 import io
 import json
 import urllib.error
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NoReturn
 
 import numpy as np
 import pytest
+import tables
 from astropy.table import Table
 from cxotime import CxoTime
 
@@ -160,3 +162,90 @@ def test_get_json_data_malformed_exits_quietly(
         get_goes_x.get_json_data("https://example.invalid/xrays.json")
     assert exit_info.value.code == 0
     assert "Malformed GOES_X data" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------------
+# Updating GOES_X.h5 (main)
+# ---------------------------------------------------------------------------------
+
+
+def shift_time_tags(records: list[dict], minutes: int) -> list[dict]:
+    """Copy records with every time_tag moved by ``minutes``."""
+    time_tag_format = "%Y-%m-%dT%H:%M:%SZ"
+    shifted = []
+    for record in records:
+        when = datetime.strptime(record["time_tag"], time_tag_format)
+        shifted_tag = (when + timedelta(minutes=minutes)).strftime(time_tag_format)
+        shifted.append({**record, "time_tag": shifted_tag})
+    return shifted
+
+
+def run_main(
+    monkeypatch: pytest.MonkeyPatch,
+    h5_path: Path,
+    records_by_url: dict[str, list[dict]],
+) -> list[str]:
+    """Run get_goes_x.main on ``h5_path`` with the NOAA feeds faked; return URLs read."""
+    urls_read = []
+
+    def fake_get_json_data(url: str) -> Table:
+        urls_read.append(url)
+        return Table(records_by_url[url])
+
+    monkeypatch.setattr(get_goes_x, "get_json_data", fake_get_json_data)
+    monkeypatch.setattr("sys.argv", ["replan-central-get-goes-x", "--h5", str(h5_path)])
+    get_goes_x.main()
+    return urls_read
+
+
+def read_h5_times(h5_path: Path) -> np.ndarray:
+    with tables.open_file(h5_path) as h5:
+        return h5.root.data.col("time")
+
+
+def test_main_creates_then_appends_only_new_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, xray_records: list[dict]
+) -> None:
+    h5_path = tmp_path / "GOES_X.h5"
+    feeds = {get_goes_x.URL_6H: xray_records, get_goes_x.URL_7D: xray_records}
+
+    # No file yet: the 6-hour feed starts after "last time", so the 7-day feed is used
+    urls_read = run_main(monkeypatch, h5_path, feeds)
+    assert urls_read == [get_goes_x.URL_6H, get_goes_x.URL_7D]
+    assert len(read_h5_times(h5_path)) == 6
+
+    # The same data again adds nothing
+    run_main(monkeypatch, h5_path, feeds)
+    assert len(read_h5_times(h5_path)) == 6
+
+    # Data 3 minutes later overlaps by 3 samples: only the 3 new ones are added
+    later_feeds = {url: shift_time_tags(records, 3) for url, records in feeds.items()}
+    urls_read = run_main(monkeypatch, h5_path, later_feeds)
+    assert urls_read == [get_goes_x.URL_6H]  # No gap, so no 7-day feed
+    times = read_h5_times(h5_path)
+    assert len(times) == 9
+    assert np.all(np.diff(times) == 60)
+
+
+def test_main_falls_back_to_7_day_feed_after_gap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, xray_records: list[dict]
+) -> None:
+    h5_path = tmp_path / "GOES_X.h5"
+    run_main(
+        monkeypatch,
+        h5_path,
+        {get_goes_x.URL_6H: xray_records, get_goes_x.URL_7D: xray_records},
+    )
+    # The 6-hour feed now starts 7 minutes after the last stored sample (a gap). The
+    # 7-day feed, like the real one, covers the stored samples and fills the gap.
+    six_hour = shift_time_tags(xray_records, 12)
+    seven_day = xray_records + shift_time_tags(xray_records, 6) + six_hour
+    urls_read = run_main(
+        monkeypatch,
+        h5_path,
+        {get_goes_x.URL_6H: six_hour, get_goes_x.URL_7D: seven_day},
+    )
+    assert urls_read == [get_goes_x.URL_6H, get_goes_x.URL_7D]
+    times = read_h5_times(h5_path)
+    assert np.all(np.diff(times) > 0)
+    assert np.all(np.diff(times) == 60)  # No gap left
